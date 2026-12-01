@@ -1,7 +1,7 @@
 # Research materials
 
-Materials of the paper *Explainable Detection of Anomalous Unit Prices in Public Procurement: Unsupervised
-Screening Calibrated on Review Verdicts*.
+Materials of the paper *Explainable Detection of Anomalous Unit Prices in Public Procurement: Robust
+Screening and Learned Ranking on Annotated Verdicts* ([arXiv:2611.41551](https://arxiv.org/abs/2611.41551)).
 
 ```
 paper/         LaTeX source (main.tex, refs.bib)

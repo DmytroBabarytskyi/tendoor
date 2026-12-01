@@ -149,5 +149,21 @@ curl -X POST http://localhost:8000/api/sync/jobs -H "Authorization: Bearer $TOKE
 Код поширюється за ліцензією [GNU AGPL-3.0](LICENSE): змінені версії, які надаються як мережевий сервіс,
 мають публікуватися з вихідним кодом. Дані розмітки в `research/annotation` — за ліцензією CC BY 4.0.
 
-Якщо ви використовуєте систему чи дані, посилайтеся на статтю (бібліографічний запис буде додано після
-публікації препринту).
+Якщо ви використовуєте систему чи дані, посилайтеся на статтю:
+
+> D. Babarytskyi, T. Bilova, O. Babarytskyi. Explainable Detection of Anomalous Unit Prices in Public
+> Procurement: Robust Screening and Learned Ranking on Annotated Verdicts. arXiv:2611.41551, 2026.
+> https://arxiv.org/abs/2611.41551
+
+```bibtex
+@misc{babarytskyi2026unitprices,
+  author = {Babarytskyi, Dmytro and Bilova, Tetiana and Babarytskyi, Oleksandr},
+  title = {Explainable Detection of Anomalous Unit Prices in Public Procurement: Robust Screening
+           and Learned Ranking on Annotated Verdicts},
+  year = {2026},
+  eprint = {2611.41551},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.LG},
+  url = {https://arxiv.org/abs/2611.41551}
+}
+```
