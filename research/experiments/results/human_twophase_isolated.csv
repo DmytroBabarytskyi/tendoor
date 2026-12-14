@@ -1,0 +1,18 @@
+,ap_human_standard
+sigma3,0.6535
+v1,0.6539
+screening_v2,0.5954
+protocol_rule,0.3734
+"monotone GBM, all features (v2 ranking model)",0.5327
+GBM without monotone constraints,0.533
+logistic regression,0.3719
+random forest,0.5787
+monotone GBM: deviation features only,0.5787
+monotone GBM: deviation + group context,0.5407
+monotone GBM: deviation + context + units,0.5441
+monotone GBM: without 4 zero-attribution features,0.5354
+_n_items,75.0
+_prevalence_human_two_phase,0.1859
+_prevalence_annotator_full_sample,0.0188
+_llm_sensitivity_vs_human (weighted),0.0711
+_llm_specificity_vs_human (weighted),0.999

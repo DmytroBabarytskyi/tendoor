@@ -1,0 +1,13 @@
+method,family,precision,recall,f1,ap
+"3σ, CPV class × unit",rule,0.5175,0.4248,0.4666,0.4722
+v1 (screening only),rule,0.3701,0.7922,0.5045,0.4713
+v2 screening stage,rule,0.4589,0.7494,0.5693,0.5343
+annotation-protocol rule (|log price/reference median|),rule,0.0861,0.6815,0.1529,0.3133
+"monotone GBM, all features (v2 ranking model)",supervised (nested CV),0.5278,0.5317,0.5298,0.6157
+GBM without monotone constraints,supervised (nested CV),0.5295,0.5355,0.5325,0.6076
+logistic regression,supervised (nested CV),0.4502,0.4927,0.4705,0.5043
+random forest,supervised (nested CV),0.4975,0.5783,0.5349,0.6468
+monotone GBM: deviation features only,supervised (nested CV),0.3761,0.5569,0.4489,0.4398
+monotone GBM: deviation + group context,supervised (nested CV),0.5413,0.5317,0.5365,0.6133
+monotone GBM: deviation + context + units,supervised (nested CV),0.5527,0.5569,0.5548,0.62
+monotone GBM: without 4 zero-attribution features,supervised (nested CV),0.4567,0.5355,0.493,0.6134

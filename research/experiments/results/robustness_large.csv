@@ -1,0 +1,7 @@
+method,ap,ap_without_normal_positive,calibrator_gain_mean,calibrator_gain_lo,calibrator_gain_hi,p_gain_le_0
+sigma3,0.4414,0.4414,0.2239,0.163,0.2906,0.0
+iforest_groups,0.3338,0.3338,0.3306,0.247,0.4147,0.0
+v1,0.3423,0.3423,0.3236,0.2638,0.3853,0.0
+screening_v2,0.4603,0.4603,0.2062,0.158,0.2564,0.0
+calibrator,0.6657,0.6657,,,,
+hybrid,0.5976,0.5976,0.069,0.0428,0.0965,0.0

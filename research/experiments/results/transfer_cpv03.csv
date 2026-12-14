@@ -1,0 +1,10 @@
+,precision,recall,f1,ap,n_labelled,n_confirmed
+"3σ, CPV class × unit",0.6242,0.2219,0.3274,0.475,197,41
+v1 (screening only),0.4178,0.4683,0.4416,0.3807,197,41
+CAPS screening stage,0.3728,0.4845,0.4214,0.3769,197,41
+"ranking model trained on CPV 15, 2,122 isolated labels",0.2999,0.3282,0.3134,0.3526,197,41
+"hybrid (extremes + ranking model) trained on CPV 15, 2,122 isolated labels",0.2989,0.3869,0.3373,0.3705,197,41
+"ranking model trained on CPV 15, isolated labels",0.4967,0.3044,0.3775,0.3496,197,41
+"hybrid (extremes + ranking model) trained on CPV 15, isolated labels",0.466,0.3707,0.4129,0.358,197,41
+"ranking model trained on CPV 15, blind-session labels",0.569,0.3282,0.4163,0.4644,197,41
+"hybrid (extremes + ranking model) trained on CPV 15, blind-session labels",0.4785,0.4195,0.447,0.4471,197,41

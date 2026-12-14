@@ -1,0 +1,13 @@
+metric,baseline,oob_mean_ours,oob_mean_other,gain_mean,lo,hi,p_le_0,p_holm
+ap,GBM without monotone constraints,0.8044,0.7995,0.0049,-0.059,0.089,0.475,0.475
+ap,logistic regression,0.8044,0.5465,0.2579,-0.0105,0.5436,0.0325,0.13
+ap,"3σ, CPV class × unit",0.8044,0.5607,0.2437,-0.045,0.4944,0.04,0.13
+ap,v1 (screening only),0.8044,0.5173,0.2871,0.059,0.4719,0.015,0.075
+ap,v2 screening stage,0.8044,0.6065,0.1979,-0.0822,0.4319,0.0775,0.155
+ap,annotation-protocol rule (|log price/reference median|),0.8044,0.3588,0.4456,0.1287,0.6868,0.005,0.03
+f1,GBM without monotone constraints,0.6965,0.7063,-0.0099,-0.2584,0.1822,0.6275,0.6275
+f1,logistic regression,0.6965,0.4277,0.2688,-0.0884,0.5818,0.0775,0.3875
+f1,"3σ, CPV class × unit",0.6965,0.4735,0.223,-0.11,0.548,0.1,0.3875
+f1,v1 (screening only),0.6965,0.4792,0.2173,-0.0696,0.4997,0.0925,0.3875
+f1,v2 screening stage,0.6965,0.638,0.0585,-0.3204,0.3307,0.295,0.59
+f1,annotation-protocol rule (|log price/reference median|),0.6965,0.1948,0.5017,0.1318,0.715,0.0025,0.015

@@ -1,6 +1,6 @@
 """Експеримент 3: якість пояснень (значення Шеплі, Монте-Карло за перестановками).
 
-    cd backend && uv run python ../research/experiments/exp_explain.py
+    cd backend && uv run --with shap python ../research/experiments/exp_explain.py
 
 1. Точність: оцінка з 24 перестановками (як у системі) проти еталону з 2000 перестановок —
    середня абсолютна похибка в пунктах ризику, збіг трьох головних ознак, рангова кореляція.
@@ -38,7 +38,9 @@ def main() -> None:
     items = run_detection(df, DetectionParams()).items
     analysed = items[items["risk"].notna()]
     flagged = analysed[analysed["is_anomaly"]]
-    normal = analysed[~analysed["is_anomaly"] & (analysed["risk"] < 30)]
+    # фон як у системі: позиції з ризиком нижче половини порогу калібратора (π < τ/2)
+    half = 100 * cal.meta.get("threshold", 0.5) / 2
+    normal = analysed[~analysed["is_anomaly"] & (analysed["risk"] < half)]
     rng = np.random.default_rng(0)
     x = flagged.sample(min(N_ITEMS, len(flagged)), random_state=0)
     bg = normal.sample(100, random_state=42)
@@ -63,6 +65,27 @@ def main() -> None:
     pair = [len(top3(a[i]) & top3(b[i])) / 3 for a, b in combinations(runs, 2) for i in range(len(x))]
     res["збіг топ-3 між запусками (10 seed)"] = float(np.mean(pair))
     res["час на позицію, мс"] = 1000 * sec_per_item
+
+    # точні інтервенційні значення Шеплі для дерев (TreeSHAP, Lundberg et al. 2020) з тим самим фоном
+    try:
+        import shap
+
+        t = time.perf_counter()
+        expl = shap.TreeExplainer(cal.model, data=bg[cal.features].astype(float),
+                                  feature_perturbation="interventional", model_output="probability")
+        exact = expl.shap_values(x[cal.features].astype(float))
+        res["TreeSHAP: час на позицію, мс"] = 1000 * (time.perf_counter() - t) / len(x)
+        res["похибка φ (24 перестановки) проти TreeSHAP, пунктів (MAE)"] = np.mean(
+            [np.abs(r - exact).mean() for r in runs]) * 100
+        res["похибка φ (2000 перестановок) проти TreeSHAP, пунктів (MAE)"] = np.abs(ref - exact).mean() * 100
+        res["збіг топ-3 (24 перестановки) з TreeSHAP"] = float(np.mean(
+            [len(top3(a) & top3(b)) / 3 for r in runs for a, b in zip(r, exact)]))
+        res["збіг топ-1 (24 перестановки) з TreeSHAP"] = float(np.mean(
+            [np.argmax(np.abs(a)) == np.argmax(np.abs(b)) for r in runs for a, b in zip(r, exact)]))
+        res["рангова кореляція |φ| (24 перестановки) з TreeSHAP"] = float(np.mean(
+            [spearmanr(np.abs(a), np.abs(b))[0] for r in runs for a, b in zip(r, exact)]))
+    except ImportError:
+        print("shap не встановлено: порівняння з TreeSHAP пропущено (uv run --with shap ...)")
 
     prob = cal.predict_proba(x)
     gap = np.abs(ref.sum(axis=1) - (prob - base)) * 100

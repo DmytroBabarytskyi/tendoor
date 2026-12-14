@@ -7,6 +7,7 @@
 import asyncio
 import glob
 import json
+import os
 import sys
 import warnings
 from datetime import date
@@ -23,10 +24,9 @@ ROOT = Path(__file__).resolve().parents[2]
 LABELS = ROOT / "research" / "annotation"
 OUT = Path(__file__).resolve().parent / "results"
 OUT.mkdir(exist_ok=True)
+DATA = ROOT / "research" / "data"
 sys.path.insert(0, str(ROOT / "backend" / "src"))
 
-from tendoor.config import get_settings  # noqa: E402
-from tendoor.infra.db import Databases  # noqa: E402
 from tendoor.ml.calibration import Calibrator  # noqa: E402
 from tendoor.repositories.sql.analysis import AnalysisFilters, SqlAnalysisRepository  # noqa: E402
 
@@ -36,36 +36,71 @@ BUDGET = 0.04  # частка позицій, яку позначає кожен
 
 
 async def _load(filters: AnalysisFilters) -> pd.DataFrame:
+    from tendoor.config import get_settings
+    from tendoor.infra.db import Databases
+
     dbs = Databases(get_settings())
     df = await SqlAnalysisRepository(dbs.session_factory).load_selection(filters)
     await dbs.close()
     return df
 
 
-def load_selection(filters: AnalysisFilters = REFERENCE) -> pd.DataFrame:
+def snapshot_path(filters: AnalysisFilters) -> Path:
+    return DATA / f"selection_{'-'.join(filters.cpv_prefixes)}_{filters.date_from:%Y%m%d}_{filters.date_to:%Y%m%d}.csv.gz"
+
+
+def load_selection_db(filters: AnalysisFilters = REFERENCE) -> pd.DataFrame:
     return asyncio.run(_load(filters))
 
 
+def load_selection(filters: AnalysisFilters = REFERENCE) -> pd.DataFrame:
+    """Вибірка зі знімка research/data (якщо є і не задано TENDOOR_FROM_DB=1), інакше з бази."""
+    path = snapshot_path(filters)
+    if path.exists() and os.environ.get("TENDOOR_FROM_DB") != "1":
+        df = pd.read_csv(path, dtype={"cpv_code": str, "base_unit_code": str, "price_source": str,
+                                      "description": str, "description_clean": str})
+        df["date_published"] = pd.to_datetime(df["date_published"], utc=True, format="ISO8601")
+        return df
+    return load_selection_db(filters)
+
+
 def load_labels(kind: str = "blind") -> pd.DataFrame:
-    """item_id, status, y, stratum; kind: blind (сліпа розмітка) або sighted (перша, з рішенням v1)."""
-    pattern = "decisions*.json" if kind == "sighted" else "blind_decisions_*.json"
+    """item_id, status, y, stratum.
+
+    kind: blind (сліпа розмітка сесією), sighted (перша, з рішенням v1), adjusted (сліпа + 80 людських міток),
+    isolated (більшість трьох ізольованих розмітників), opus / sonnet / haiku (окремі ізольовані розмітники),
+    large (ізольована розмітка 400 + розширення до ~2 100 позицій, страти annotation/expand15/strata.json).
+    """
     rows = {}
-    for f in sorted(glob.glob(str(LABELS / pattern))):
-        for k, v in json.load(open(f, encoding="utf8")).items():
-            rows[int(k)] = "not_anomaly" if v[0] == "false_positive" else v[0]
+    strata_file = LABELS / "strata.json"
+    if kind == "large":
+        strata_file = LABELS / "expand15" / "strata.json"
+        for f in (LABELS / "isolated" / "consensus.json", LABELS / "expand15" / "consensus.json"):
+            rows.update({int(k): v for k, v in json.load(open(f, encoding="utf8")).items()})
+    elif kind == "isolated":
+        rows = {int(k): v for k, v in json.load(open(LABELS / "isolated" / "consensus.json", encoding="utf8")).items()}
+    elif kind in ("opus", "sonnet", "haiku"):
+        rows = {int(k): v[0] for k, v in json.load(open(LABELS / "isolated" / f"{kind}.json", encoding="utf8")).items()}
+    else:
+        pattern = "decisions*.json" if kind == "sighted" else "blind_decisions_*.json"
+        for f in sorted(glob.glob(str(LABELS / pattern))):
+            for k, v in json.load(open(f, encoding="utf8")).items():
+                rows[int(k)] = "not_anomaly" if v[0] == "false_positive" else v[0]
     if kind == "adjusted":  # сліпа розмітка, де є людська перевірка — рішення людини
         rows.update({int(k): v for k, v in json.load(open(LABELS / "human_labels.json", encoding="utf8")).items()})
-    strata = {int(k): v for k, v in json.load(open(LABELS / "strata.json", encoding="utf8"))["strata"].items()}
+    strata = {int(k): v for k, v in json.load(open(strata_file, encoding="utf8"))["strata"].items()}
     lab = pd.DataFrame({"item_id": list(rows), "status": list(rows.values())})
     lab = lab[lab["status"] != "needs_review"].copy()
     lab["y"] = (lab["status"] == "confirmed").astype(int)
     lab["stratum"] = lab["item_id"].map(strata)
-    return lab.reset_index(drop=True)
+    lab = lab.reset_index(drop=True)
+    lab.attrs["strata_file"] = str(strata_file)
+    return lab
 
 
 def stratum_weights(lab: pd.DataFrame) -> pd.Series:
     """Ваги Горвіца–Томпсона: розмір страти в сукупності / розмічено в страті."""
-    pop = pd.Series(json.load(open(LABELS / "strata.json", encoding="utf8"))["population"])
+    pop = pd.Series(json.load(open(lab.attrs.get("strata_file", LABELS / "strata.json"), encoding="utf8"))["population"])
     return lab["stratum"].map(pop / lab["stratum"].value_counts()).to_numpy(float)
 
 

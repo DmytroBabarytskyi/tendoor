@@ -36,7 +36,8 @@ V2_STAGE1 = DetectionParams(calibrate=False)
 CALIBRATORS = {
     "калібратор на першій розмітці (з рішеннями v1)": load_calibrator(OUT / "calibrator_deployed_old.joblib"),
     "калібратор на сліпій розмітці, монотонний": load_calibrator(OUT / "calibrator_blind.joblib"),
-    "калібратор на сліпій + людській, монотонний": load_calibrator(OUT / "calibrator_adjusted.joblib"),
+    "калібратор на ізольованій розмітці, монотонний": load_calibrator(OUT / "calibrator_isolated.joblib"),
+    "калібратор на розширеній ізольованій розмітці": load_calibrator(OUT / "calibrator_large.joblib"),
 }
 
 
@@ -110,7 +111,8 @@ def main() -> None:
                 flag = (prob >= cal.meta.get("threshold", 0.5)) & analysed
                 res.append(evaluate(f"v2, {cname}", kind, flag, prob))
                 res.append(evaluate(f"гібрид, {cname}", kind, flag | extreme, prob.fillna(0) + extreme))
-                share = share or float(flag.mean())
+                # частка серед проаналізованих: budget_flags множить її на кількість проаналізованих позицій
+                share = share or float(flag.sum() / analysed.sum())
             # Isolation Forest з тим самим бюджетом тривог, що й v2 з розгорнутим калібратором
             res.append(evaluate("Isolation Forest у групах (бюджет v2)", kind,
                                 budget_flags(ifs.fillna(-1), analysed, share), ifs))

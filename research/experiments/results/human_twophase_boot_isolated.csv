@@ -1,0 +1,12 @@
+,gain_mean,lo,hi,p_le_0
+sigma3,-0.101,-0.4907,0.3013,0.7015
+v1,-0.0982,-0.3979,0.225,0.7165
+screening_v2,-0.0703,-0.3111,0.1127,0.7675
+protocol_rule,0.1605,-0.2279,0.5274,0.183
+GBM without monotone constraints,-0.0005,-0.0191,0.0158,0.498
+logistic regression,0.1623,0.0011,0.4173,0.0235
+random forest,-0.0472,-0.2203,0.087,0.753
+monotone GBM: deviation features only,-0.0494,-0.2233,0.0623,0.7485
+monotone GBM: deviation + group context,-0.0092,-0.1018,0.0374,0.527
+monotone GBM: deviation + context + units,-0.0121,-0.1047,0.0338,0.565
+monotone GBM: without 4 zero-attribution features,-0.0029,-0.0168,0.0099,0.7335

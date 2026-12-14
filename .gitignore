@@ -23,7 +23,8 @@ dist/
 !.env.example
 
 # Артефакти моделей і дані
-data/
+/data/
+backend/data/
 *.joblib
 !backend/src/tendoor/ml/models/*.joblib
 !research/experiments/results/*.joblib
@@ -44,3 +45,5 @@ loadtest/results/
 # згенерована сторінка перевірки розмітки
 research/annotation/human_check.html
 research/paper/arxiv_upload.zip
+research/paper/dss/submission/
+research/paper/dss/dss_submission.zip

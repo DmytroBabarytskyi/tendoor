@@ -1,0 +1,5 @@
+text_representation,groups_analysed,share_analysed,ap_screening,ap_ranking_model
+TF-IDF (v2),320,0.9336,0.538,0.6087
+"sentence embeddings, silhouette > 0.05",286,0.9397,0.482,0.5736
+"sentence embeddings, silhouette > 0.1",286,0.9397,0.482,0.5736
+"sentence embeddings, silhouette > 0.15",286,0.9397,0.482,0.5736

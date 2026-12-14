@@ -1,6 +1,6 @@
 %% =====================================================================
-%%  Explainable Detection of Anomalous Unit Prices in Public Procurement:
-%%  Robust Screening and Learned Ranking on Annotated Verdicts
+%%  Comparability-Aware Screening of Unit Prices in Public Procurement:
+%%  A Decision Support System for Auditors
 %%
 %%  Compile:  pdflatex main  ->  pdflatex main     (no BibTeX needed)
 %%  arXiv:    upload arxiv_upload.zip (build_arxiv.py); IEEEtran.cls is on arXiv
@@ -22,7 +22,7 @@
 \usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
 \usepackage{microtype}
 \usepackage[hidelinks,breaklinks]{hyperref}
-\hypersetup{pdftitle={Explainable Detection of Anomalous Unit Prices in Public Procurement: Robust Screening and Learned Ranking on Annotated Verdicts},
+\hypersetup{pdftitle={Comparability-Aware Screening of Unit Prices in Public Procurement: A Decision Support System for Auditors},
   pdfauthor={Dmytro Babarytskyi, Tetiana Bilova, Oleksandr Babarytskyi}}
 
 \graphicspath{{figs/}}
@@ -32,8 +32,8 @@
 \newcommand{\TBD}[1]{\textcolor{red}{[TBD: #1]}}
 \begin{document}
 
-\title{Explainable Detection of Anomalous Unit Prices in Public Procurement:
-Robust Screening and Learned Ranking on Annotated Verdicts}
+\title{Comparability-Aware Screening of Unit Prices in Public Procurement:
+A Decision Support System for Auditors}
 
 \author{\IEEEauthorblockN{Dmytro Babarytskyi}
 \IEEEauthorblockA{\textit{Kharkiv National University}\\
@@ -62,32 +62,27 @@ ORCID: 0000-0002-1690-1837}
 
 \begin{abstract}
 Public e-procurement systems publish millions of purchased items with their unit prices, yet price
-screening in audit practice still relies on manual comparison or on procedure-level ``red flags'' that
-ignore what was actually bought and at what price. We present a two-stage method for detecting anomalous
-unit prices at the level of individual procured items and explaining each decision to an auditor. The
-first stage makes heterogeneous item records comparable --- by converting per-package prices into prices
-per kilogram or litre, grouping items hierarchically by procurement classification code and unit, and
-splitting large groups by the semantics of their free-text descriptions --- and then screens each group
-with robust statistical and density-based rules. The second stage is a monotone gradient-boosting ranking
-model that re-scores the screening signals by how likely an annotator is to confirm the item; its
-decisions are explained per item with Shapley values in auditor-readable terms. We evaluate the method on
-16{,}103 food items from the Ukrainian Prozorro system with a stratified, design-weighted sample of 400
-items. The labels were produced by a large language model under a written protocol and checked by a
-non-expert human on 80 items ($\kappa=0.64$); they are not verdicts of professional auditors. A first
-annotation round that displayed the earlier system's decision confirmed its flags more often than a blind
-round, a shift consistent with anchoring ($\kappa=0.82$ between the rounds). On blind labels, the ranking
-model raises the design-weighted average precision (AP) from 0.49 for the screening of the first system
-version and 0.51 for the best statistical rule to 0.81 (95\% bootstrap interval of the gain over the rule:
-0.10--0.44); with the human corrections the gain over the rule shrinks to 0.09 and is no longer significant
-($-0.09$--0.30). On injected errors,
-flagging gross extremes independently of the ranking model is needed to keep the recall of unit-scale errors.
-Explanations computed with 24 Monte Carlo permutations are within about one point of a 2{,}000-permutation
-reference on a 0--100 risk scale. The method is implemented in an open-source information system.
+screening in audit practice relies on manual comparison or on procedure-level red flags that ignore what was
+bought. The gap between what the state pays and what it could pay is therefore measured only indirectly.
+Following a design science approach, we derive design principles for item-level price screening and
+instantiate them in comparability-aware price screening (CAPS), a method implemented in an
+open-source decision support system for auditors. CAPS first makes records comparable --- it converts pack
+prices into prices per kilogram or litre, groups items by classification code and unit and splits
+heterogeneous groups by their descriptions --- then screens prices robustly within groups, adds a
+label-free data-error signal, orders the flags with a monotone ranking model trained on annotated verdicts
+and explains every flag with Shapley values. We evaluate CAPS on 16{,}103 food items from the Ukrainian
+Prozorro system with a stratified, design-weighted sample of 2{,}122 items labelled by three isolated
+language-model annotators. The comparability layer raises the share of comparable
+within-group pairs from about 35\% to 62\%. CAPS reaches a design-weighted average precision of 0.67, against
+0.44 for a 3$\sigma$ rule and 0.34 for the earlier deployed version; the gain of the ranking model over
+screening alone is significant when refitting variance is included. Of the 100 items an auditor would see
+first, 98\% are confirmed anomalies, against 65\% for the 3$\sigma$ rule; the results are stable over
+time.
 \end{abstract}
 
 \begin{IEEEkeywords}
-public procurement, anomaly detection, price screening, explainable AI, Shapley values,
-human-in-the-loop, audit analytics, decision support
+public procurement, unit prices, price screening, decision support systems, design science, anomaly
+detection, explainable AI, data annotation
 \end{IEEEkeywords}
 
 %==============================================================================
@@ -104,9 +99,8 @@ an auditor could, in principle, compare every purchased item with every comparab
 In practice, item-level price screening is hard. Records that should be comparable are not: the same good
 is bought per kilogram, per piece or per pack of unspecified weight, descriptions are free text, and a
 single CPV code can cover goods whose prices differ by an order of magnitude. Data errors (a lot total
-entered as a unit price, grams confused with kilograms) are common --- in our annotated sample they make up
-31 of the 54 confirmed items --- and are relevant for an auditor, because they can hide or simulate
-over-pricing and make published spending figures unreliable. Existing
+entered as a unit price, grams confused with kilograms) are common and relevant for an auditor, because
+they can hide or simulate over-pricing. Existing
 automated risk indicators --- including those used by the Ukrainian State Audit Service~\cite{minfin2024indicators}
 and the corruption risk indices of the procurement literature~\cite{fazekas2016objective,gti2024indicators}
 --- operate at the level of procedures (single bidding, short tender periods, repeated winners) and largely
@@ -114,30 +108,35 @@ leave the price of what was bought unexamined.
 
 Machine learning for procurement oversight has mostly been supervised on procedure-level outcomes, such as
 sanctions, collusion cases or malfeasance reports~\cite{gallego2021preventing,huber2019screens,tas2024collusion},
-or unsupervised over contract-level features~\cite{niessen2020ocds,torresberru2021mining}. Two obstacles
-recur: labels are scarce and costly, and a flag without an explanation is hard for an auditor to act on.
+or unsupervised over contract-level features~\cite{niessen2020ocds,torresberru2021mining}; decision support
+systems for procurement fraud score suppliers or transactions with expert-defined risk
+indicators~\cite{velasco2021dss,westerski2021procurement}. Two obstacles recur: labels are scarce and costly,
+and a flag without an explanation is hard for an auditor to act on.
 
-This paper addresses item-level price screening as a decision-support problem with an auditor in the
-loop. Our contributions are:
+We treat item-level price screening as a design problem of a decision support system (DSS) with an auditor
+in the loop and follow the design science research paradigm~\cite{hevner2004design,peffers2007dsrm}: we
+derive design requirements, instantiate them in a method and an information system, and evaluate the
+components against the requirements --- directly, against simple and strong alternatives, under several
+annotation standards, in a held-out category and across time. Our contributions are:
 \begin{enumerate}
-  \item \textbf{A comparability layer for item-level procurement prices}: pack-size parsing that converts
-  per-piece prices into prices per kilogram or litre, hierarchical grouping by unit and CPV code with
-  bottom-up aggregation of small groups, and semantic splitting of large groups by their descriptions.
-  \item \textbf{A two-stage detector}: unsupervised screening within comparable groups (Tukey extremes,
-  robust $z$-scores, DBSCAN in a joint price--quantity--season space) followed by a monotone ranking model
-  trained on annotation labels, plus a separate data-error signal. The model's features are
-  product-agnostic, which makes it applicable to other categories; on injected errors in a held-out
-  category it remains competitive in F1 but ranks errors worse than screening.
-  \item \textbf{Item-level explanations} with Monte Carlo Shapley values over auditor-readable features,
-  with an evaluation of their accuracy, stability and fidelity.
-  \item \textbf{An evaluation protocol for label-scarce audit settings}: stratified annotation with
-  Horvitz--Thompson weighting, a blind re-annotation that shows a shift, consistent with anchoring, between a
-  sighted and a blind round, a check of language-model labels by a human, and a synthetic benchmark of error types
-  typical of procurement data.
+  \item \textbf{Design requirements and design principles} for item-level price screening in audit
+  practice (Section~\ref{sec:design}), stated so that they can be reused beyond the Ukrainian system: make
+  records comparable before scoring them, separate data errors from price deviations, treat the labels as
+  part of the model, and explain every flag in the auditor's terms.
+  \item \textbf{A comparability layer for item-level procurement prices} (pack-size parsing, hierarchical
+  grouping, semantic splitting of groups), evaluated directly and by ablation.
+  \item \textbf{Comparability-aware price screening (CAPS)}: robust screening within comparable groups, a
+  label-free data-error signal and a monotone ranking model trained on annotated verdicts, with per-item
+  Shapley explanations. CAPS ranks confirmed anomalies far ahead of statistical rules and of the earlier
+  deployed version, at the top of the audit queue and over the whole ranking.
+  \item \textbf{An evaluation protocol for label-scarce audit settings}: a stratified sample of 2{,}122
+  items with census strata and Horvitz--Thompson weights; annotation by three isolated language-model
+  annotators under a written protocol, with an audit of their isolation; queue metrics an audit body can
+  plan with (precision among the first $k$ alerts and the potential overpayment they cover); a bootstrap
+  that includes refitting; and a synthetic benchmark of error types typical of procurement data.
 \end{enumerate}
-The method is implemented in an information system that synchronises Prozorro data, runs the detector on
-auditor-defined selections, and records verdicts with four-eyes approval; reviewed verdicts can be used to
-retrain the ranking model.
+The method is implemented in an open-source information system that synchronises Prozorro data, runs the
+detector on auditor-defined selections, and records verdicts with four-eyes approval.
 
 %==============================================================================
 \section{Related work}
@@ -148,7 +147,10 @@ value is contested: red flags that are known in advance can be gamed, and the mo
 may be the least informative~\cite{decarolis2022redflags}. Ukrainian practice combines official automatic
 indicators~\cite{minfin2024indicators} with civil-society tools such as DOZORRO, whose machine-learning
 component scores procedures for likely violations~\cite{tiu2018dozorro}. None of these indicators targets
-the unit price of the purchased item. Economic studies do compare unit prices, but for a different purpose:
+the unit price of the purchased item. In the economics of procurement, the gap between what the state pays
+and what it could pay is rarely observed directly and has to be measured indirectly; price dispersion for
+identical items is one of the clearest measures of it~\cite{decarolis2026economics}. Economic studies do
+compare unit prices, but for a different purpose:
 they restrict attention to homogeneous goods and estimate how much public bodies overpay on average, as a
 measure of waste~\cite{bandiera2009waste} or of the effectiveness of procurement officials and
 organisations~\cite{best2023effectiveness}. They do not flag individual items for review and work with goods
@@ -160,7 +162,13 @@ statistical screens of bid distributions~\cite{huber2019screens,tas2024collusion
 indices~\cite{rabuzin2019prediction}. Unsupervised approaches apply clustering and outlier detection to
 contract features~\cite{niessen2020ocds,torresberru2021mining,herreros2025purchase}. These works typically
 treat a contract or lot as the unit of analysis; item descriptions and units of measure, which determine
-whether two prices are comparable at all, receive little attention.
+whether two prices are comparable at all, receive little attention. Decision support systems for
+procurement fraud combine expert-defined risk indicators with data mining to rank suppliers or
+transactions for inspection~\cite{velasco2021dss}, and deployed procurement anomaly detectors have shown
+that auditors accept a flag only when it comes with an explanation in their own terms and can be traced to
+the records~\cite{westerski2021procurement}. The broader fraud-detection literature in this journal
+classifies such systems by the data-mining task they solve~\cite{ngai2011fraud}; price screening of
+individual items is an outlier-detection task with an expert in the loop.
 
 \paragraph{Unsupervised anomaly detection} Robust univariate rules (Tukey fences~\cite{tukey1977eda},
 the modified $z$-score~\cite{iglewicz1993outliers}) remain strong baselines for one-dimensional price data.
@@ -168,15 +176,65 @@ Density- and isolation-based detectors --- DBSCAN~\cite{ester1996dbscan}, the lo
 (LOF)~\cite{breunig2000lof}, Isolation Forest~\cite{liu2008iforest} and empirical-cumulative-distribution
 outlier detection (ECOD)~\cite{li2023ecod} --- extend screening to several attributes;
 see~\cite{chandola2009survey} for a survey. Their output is a score with no notion of what a domain
-expert would consider worth investigating.
+expert would consider worth investigating. Semi-supervised and interactive anomaly detection closes this
+gap with a small number of expert labels: expert feedback re-weights the scores of an unsupervised
+ensemble~\cite{das2016feedback,siddiqui2018feedback}, or a few labelled anomalies train a scoring
+network~\cite{pang2019devnet}. Our ranking model is a simple member of this family: a monotone
+gradient-boosting model on top of screening features, trained on about two thousand annotated items.
 
 \paragraph{Explanations and the human in the loop} Shapley values~\cite{shapley1953value} provide
 additive feature attributions with axiomatic guarantees; they are estimated by permutation sampling
 for arbitrary models~\cite{strumbelj2014explaining} or computed efficiently for trees~\cite{lundberg2017shap,lundberg2020trees}.
-Large language models have recently been used as annotators in text-classification tasks~\cite{gilardi2023chatgpt};
-we use one under a written protocol and verify it against a human subsample. Anchoring on a provided
-reference~\cite{tversky1974judgment} is a known threat when annotators see model output, which motivates
-our blind re-annotation.
+Explanations change how decision makers process information and can raise both appropriate and
+inappropriate reliance on a model~\cite{bauer2023explained,coussement2024xai}; automation bias --- deferring to
+an automated aid --- is a known risk when reviewers see the system's
+decision~\cite{parasuraman2010complacency}. Large language models have been used as annotators in
+text-classification tasks~\cite{gilardi2023chatgpt}, with the caveat that their labels must be validated
+against human judgement task by task~\cite{pangakis2023validation}. We use several isolated model instances
+under a written protocol, measure their agreement, and compare them with a human subsample. Anchoring on a
+provided reference~\cite{tversky1974judgment} is a threat when annotators see model output, which motivates
+our blind annotation.
+
+%==============================================================================
+\section{Design requirements and principles}\label{sec:design}
+
+The artifact was developed for and with the audit practice of a Ukrainian public body, where price
+checks of purchased goods are part of routine financial inspections. We derived five requirements from the
+properties of item-level procurement data (Section~\ref{sec:data}) and from how an audit team works: it
+reviews a limited number of cases, each review must be documented, and a finding must be defensible.
+\begin{description}
+  \item[R1 Comparability.] A price may be compared only with prices of the same good in the same unit;
+  records that cannot be made comparable must be left out rather than scored.
+  \item[R2 Prioritisation under a budget.] The output is a queue that the team works through from the top,
+  so the ordering at the top of the list matters more than a global threshold.
+  \item[R3 Data errors.] Gross errors of the record (unit confusions, lot totals entered as unit prices)
+  must be found even when no labelled examples of them exist, because they distort spending statistics and
+  can hide over-pricing.
+  \item[R4 Explainability.] Every flag must state the comparison group and why the price deviates, in
+  the auditor's terms.
+  \item[R5 Accountability.] Verdicts are recorded with their reasons and approved by a second auditor;
+  the system must not present a flag as a violation.
+\end{description}
+The artifact instantiates four design principles that address these requirements and that we expect to
+carry over to other item-level audit settings (contract prices, medical supplies, construction
+materials):
+\begin{description}
+  \item[P1 Make records comparable before scoring them] (R1): pack-size conversion, hierarchical groups that
+  aggregate small groups upwards in the classification, semantic splitting of heterogeneous groups, and
+  explicit non-analysis of items without a comparable group.
+  \item[P2 Two signals, not one] (R2, R3): a learned ranking for what deserves an auditor's time and a
+  label-free data-error signal for gross extremes, presented side by side.
+  \item[P3 Labels are part of the model] (R2, R5): the annotation protocol, the information shown to
+  annotators and the choice of annotators determine what the ranking model learns, so they are designed,
+  versioned and audited like code.
+  \item[P4 Explain in the auditor's terms] (R4): product-agnostic features with plain-language names, and
+  additive per-item attributions over them.
+\end{description}
+Section~\ref{sec:method} describes the method, Section~\ref{sec:system} the information system, and
+Sections~\ref{sec:eval}--\ref{sec:results} evaluate each principle: P1 by a direct evaluation of the
+comparability layer and by ablation, P2 on annotated relevance and on injected errors, P3 by comparing
+several annotation rounds and a human check, and P4 by the accuracy, stability and fidelity of the
+explanations.
 
 %==============================================================================
 \section{Data and problem setting}\label{sec:data}
@@ -214,8 +272,7 @@ The analysis unit is an item with a positive unit price and quantity. The audito
 publication period and optionally units; the detector returns, for every item, a risk score in $[0,100]$,
 a binary decision and an explanation. The reference selection used for annotation is CPV division~15
 (food products) with the publication filter 1~August--30~September~2026: 16{,}103 items. The first system
-version (v1, see below) analysed 15{,}450 of them in 340 groups; the current version (v2) analyses 15{,}034
-in 320 groups.
+version (v1, see below) analysed 15{,}450 of them in 340 groups; CAPS analyses 15{,}034 in 320 groups.
 
 %==============================================================================
 \section{Method}\label{sec:method}
@@ -243,7 +300,7 @@ in 320 groups.
 \node[proc, right=of b3] (b4) {Screening features and flag\\$E\lor|z|\ge4\lor(N\land|z|\ge3)$};
 % ---- C. calibration and signals
 \node[outbox, below=of b1] (c1) {Likely data error\\if $i\in E_g$};
-\node[proc, right=of c1] (c2) {Monotone calibrator\\$\pi=f(\mathbf{x})$, 19 features};
+\node[proc, right=of c1] (c2) {Monotone ranking model\\$\pi=f(\mathbf{x})$, 19 features};
 \node[outbox, right=of c2] (c3) {Risk $=100\,\pi$;\\high risk if $\pi\ge\tau$};
 \node[outbox, right=of c3] (c4) {Review queue: high risk $\cup$ likely data error; Shapley explanations if $\pi\ge\tau/2$};
 % ---- stage labels
@@ -260,18 +317,18 @@ in 320 groups.
 \draw[arr] (c1.south) -- ++(0,-4mm) -| (c4.south);
 \end{tikzpicture}}
 \caption{The two-stage method. A: item records are made comparable. B: each group with at least ten items
-is screened with robust rules ($\ell=\log p$, $m$ the month). C: a monotone calibrator turns the screening
+is screened with robust rules ($\ell=\log p$, $m$ the month). C: a monotone ranking model turns the screening
 features into a risk; extremes are reported in addition as likely data errors, independently of the
-calibrator; both signals form the review queue.}
+ranking model; both signals form the review queue.}
 \label{fig:pipeline}
 \end{figure*}
 
-Fig.~\ref{fig:pipeline} outlines the method: a comparability layer, screening within comparable groups
-(the \emph{screening stage}), a learned ranking model that re-scores the screening signals (for brevity, the
-\emph{calibrator}; its outputs are scores used for ranking, not population probabilities), a separate
+We call the method \emph{comparability-aware price screening} (CAPS). Fig.~\ref{fig:pipeline} outlines
+it: a comparability layer, screening within comparable groups
+(the \emph{screening stage}), a learned \emph{ranking model} that re-scores the screening signals (its
+outputs are scores used for ranking, not population probabilities), a separate
 data-error signal, and per-item explanations. We call \emph{v1} the first deployed version, which consisted
-of the screening stage without pack-size conversion and with a coarser semantic split, and \emph{v2} the
-current version: the full screening stage followed by the calibrator.
+of the screening stage without pack-size conversion and with a coarser semantic split.
 
 \subsection{Comparability layer}
 
@@ -297,18 +354,12 @@ such texts well and is fast and transparent. Contextual sentence embeddings~\cit
 natural alternative for longer descriptions, at a higher cost and with less interpretable groups, which
 matters when the auditor must see why two items were compared.
 
-\paragraph{Why these design choices} Three properties of item-level procurement prices drive the design.
-First, prices are heavy-tailed and multiplicative --- a data error easily changes a price by three orders of
-magnitude --- so all statistics are computed on log prices with robust estimators (the median and the
-median absolute deviation, MAD), and
-extremes are removed before the spread is estimated so that a single lot total does not inflate it.
-Second, groups are small: in v2 the reference selection yields 320 analysed groups with a median of 24
-items, and 76\% of them have fewer than 50 items,
-which rules out detectors that need many points per group and motivates bottom-up aggregation by the CPV
-hierarchy. Third, the same price can be normal for one purchase and suspicious for another depending on
-the quantity, and plausibly on the season, which is why density-based screening uses quantity and the
-cyclically encoded month in addition to price. With our two-week window the month is nearly constant, so
-the seasonal component is untested here.
+\paragraph{Why these design choices} Prices are heavy-tailed and multiplicative --- a data error easily
+changes a price by three orders of magnitude --- so all statistics use log prices and robust estimators
+(median, median absolute deviation MAD), with extremes removed before the spread is estimated. Groups are
+small (320 analysed groups, median 24 items), which rules out detectors that need many points per group and
+motivates bottom-up aggregation. Density-based screening also uses quantity and the cyclically encoded
+month; with our two-week window the seasonal component is untested.
 
 \subsection{Unsupervised screening}
 
@@ -355,16 +406,17 @@ implementation~\cite{pedregosa2011sklearn}; depth~3, 300 iterations, balanced cl
 screening and context features to a score $\pi\in[0,1]$ that ranks items by how likely the annotator is to
 confirm them; the risk shown to the auditor is $100\,\pi$. Because the model is trained without design
 weights on the stratified sample, where flagged items are over-represented, $\pi$ is a ranking score rather
-than a population probability (Section~\ref{sec:res-labels} reports its reliability). The features are: the signed and absolute robust $z$, the log ratio to the group median, extreme
+than a population probability (Section~\ref{sec:res-quality} reports its reliability). The features are: the signed and absolute robust $z$, the log ratio to the group median, extreme
 and density-outlier indicators, group size and spread, TF-IDF distance of the description to the group
 centroid, an indicator of generic descriptions (``various food products''), pack conversion and a
 ``price-per-pack'' mismatch feature (how close the log ratio is to the log pack size), unit type, price
 source, and log quantity (Table~\ref{tab:features}). None of the features identifies a product, so the
-model can be applied to other categories; how well it does so is examined in Section~\ref{sec:results}. The decision threshold $\tau$ is selected by cross-validation; the
-default model uses $\tau=0.675$.
+model can be applied to other categories; how well it does so is examined in Section~\ref{sec:results}. The decision threshold $\tau$ maximises design-weighted F1 in cross-validation. The deployed
+model is trained on the 2{,}122 isolated labels and selects $\tau=0.725$; it is evaluated below with nested
+cross-validation.
 
 \begin{table}[t]
-\caption{Calibrator features and their global importance (mean $|\phi|$ over 120 flagged items, risk
+\caption{Ranking-model features and their global importance (mean $|\phi|$ over 120 flagged items, risk
 points; Section~\ref{sec:res-explain}). $\uparrow$: monotone non-decreasing constraint.}
 \label{tab:features}
 \centering
@@ -375,45 +427,42 @@ points; Section~\ref{sec:res-explain}). $\uparrow$: monotone non-decreasing cons
 Feature & Meaning & $|\phi|$ \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Deviation (screening stage)}} \\
-Deviation $|z|$ $\uparrow$ & absolute robust $z$-score of the log price & 69.3 \\
-Direction of deviation $z$ & signed robust $z$ (dearer or cheaper) & 3.9 \\
-Price ratio & log ratio of the price to the group median & 7.3 \\
-Extreme $\uparrow$ & outside the outer Tukey fences, eq.~\eqref{eq:extremes} & 0.0 \\
-Density outlier & DBSCAN noise point & 0.0 \\
+Deviation $|z|$ $\uparrow$ & absolute robust $z$-score of the log price & 48.6 \\
+Direction of deviation $z$ & signed robust $z$ (dearer or cheaper) & 2.0 \\
+Price ratio & log ratio of the price to the group median & 20.3 \\
+Extreme $\uparrow$ & outside the outer Tukey fences, eq.~\eqref{eq:extremes} & 3.1 \\
+Density outlier & DBSCAN noise point & 0.3 \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Group context}} \\
-Group size & log number of comparable items & 2.6 \\
-Price spread & MAD of log prices in the group & 2.6 \\
-Description distance & TF-IDF cosine distance of the description to the group centroid & 9.0 \\
-Generic description & ``various products'', ``as per invoice'' & 0.4 \\
+Group size & log number of comparable items & 3.7 \\
+Price spread & MAD of log prices in the group & 7.1 \\
+Description distance & TF-IDF cosine distance of the description to the group centroid & 4.7 \\
+Generic description & ``various products'', ``as per invoice'' & 0.3 \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Units and packs}} \\
-Pack converted & price converted from the pack size & 0.4 \\
-Pack size stated & pack size found in the description & 0.3 \\
-Per-pack price & closeness of the price ratio to the pack size & 0.0 \\
-Piece-type unit & piece, pack, bottle, jar, set & 2.1 \\
-Weight unit & base unit kilogram & 0.9 \\
-Volume unit & base unit litre & 0.1 \\
+Pack converted & price converted from the pack size & 0.1 \\
+Pack size stated & pack size found in the description & 0.0 \\
+Per-pack price & closeness of the price ratio to the pack size & 0.1 \\
+Piece-type unit & piece, pack, bottle, jar, set & 1.2 \\
+Weight unit & base unit kilogram & 0.0 \\
+Volume unit & base unit litre & 0.7 \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Price source and volume}} \\
-Item unit value & price stated per unit in the item & 1.0 \\
-Contract price & price taken from the contract & 1.6 \\
-Expected value & price taken from the expected value & 0.0 \\
-Quantity & log quantity in the base unit & 2.8 \\
+Item unit value & price stated per unit in the item & 0.4 \\
+Contract price & price taken from the contract & 0.0 \\
+Expected value & price taken from the expected value & 0.3 \\
+Quantity & log quantity in the base unit & 2.9 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 With few positive labels, an unconstrained tree ensemble can learn non-monotone relations from
-idiosyncrasies of the sample --- in our first blind-trained model, a twelvefold over-priced item with a
-converted pack size received a lower score than moderate deviations. We therefore impose monotone
-constraints: the score is non-decreasing in the absolute robust $z$-score and in the extreme indicator. The
-constraint encodes domain knowledge that a larger deviation is never less suspicious, other things equal.
-Because the extreme indicator is nearly determined by $|z|$, its constraint is inactive in practice; four
-features (extreme, density outlier, per-pack price, expected-value source) receive no attribution in the
-explanations (Table~\ref{tab:features}) and are kept only for compatibility of the feature set. In
-particular, DBSCAN influences v2 only through the density-outlier feature, which receives no attribution:
-it shapes the v1 screening flag $r_i$ but no output of v2, and we did not ablate it separately.
+idiosyncrasies of the sample (in an early model trained on 400 items, a twelvefold over-priced item with a
+converted pack size scored lower than moderate deviations). We therefore constrain the score to be
+non-decreasing in the absolute robust $z$-score and in the extreme indicator: a larger deviation is never
+less suspicious, other things equal. Several features receive almost no attribution
+(Table~\ref{tab:features}); removing four of them (extreme, density outlier, per-pack price, expected-value
+source) does not change the results (Section~\ref{sec:res-quality}).
 
 \paragraph{Implementation details} The classifier uses learning rate 0.05, $L_2$ regularisation 1.0 and at
 least ten items per leaf. DBSCAN uses $\textit{min\_samples}=5$ and a PCA keeping 90\% of the variance;
@@ -421,10 +470,9 @@ truncated SVD is applied only when the vocabulary of a group exceeds 60 terms; s
 items produced by the semantic split are left unanalysed. In nested cross-validation the decision for an
 item is the majority over the five repetitions.
 
-The ranking model is retrained offline when enough new verdicts have accumulated (in our deployment we plan a
-semi-annual to annual cycle), rather than continuously: verdicts given while the auditor sees the model's
-output may shift towards it, as the sighted annotation round suggests (Section~\ref{sec:res-labels}), and
-periodic retraining allows the training set to be audited first.
+The ranking model is retrained offline rather than continuously: verdicts given while the auditor sees
+the model's output may shift towards it (Section~\ref{sec:res-labels}), and periodic retraining allows the
+training set to be audited first.
 
 \subsection{Explanations}
 
@@ -437,13 +485,12 @@ of the same selection (in the system, 100 items sampled among those with $\pi<\t
 \Delta_j(S)=v\bigl(S\cup\{j\}\bigr)-v(S),\qquad v(S)=\mathbb{E}_b\, f\bigl(x_S,\,b_{\bar S}\bigr),
 \end{equation}
 where $F$ is the set of $d=19$ features, $\bar S=F\setminus S$, and $f(x_S,b_{\bar S})$ is the
-calibrator's prediction for a point that takes the features in $S$ from $x$ and the remaining ones from a
+ranking model's prediction for a point that takes the features in $S$ from $x$ and the remaining ones from a
 background item $b$. The values are additive: they sum to the difference between the item's
 risk and the mean risk of the background. Exact computation requires $2^{19}$ coalitions per item; they are
 estimated by Monte Carlo over random feature permutations~\cite{strumbelj2014explaining} (24
 permutations per item in the system). Contributions are reported in risk points and labelled in
-the auditor's language (e.g.\ ``strength of deviation from the group median'', ``description differs
-from the rest of the group'').
+the auditor's language (e.g.\ ``description differs from the rest of the group'').
 
 %==============================================================================
 \section{System implementation}\label{sec:system}
@@ -462,16 +509,16 @@ minutes.
   box/.style={draw, rounded corners, align=center, minimum height=9mm, text width=25mm, fill=gray!6},
   store/.style={draw, align=center, minimum height=9mm, text width=22mm, fill=blue!5},
   arr/.style={-{Stealth[length=2mm]}}]
-\node[box] (api) {Prozorro\\OpenProcurement API};
+\node[box, text width=29mm] (api) {Prozorro\\OpenProcurement\\API};
 \node[box, right=of api] (sync) {Synchronisation\\worker (change feed)};
 \node[store, right=of sync] (mongo) {Raw documents\\(MongoDB)};
 \node[box, right=of mongo] (norm) {Normalisation:\\units, prices};
 \node[store, right=of norm] (pg) {Relational store\\(PostgreSQL)};
-\node[box, below=10mm of pg] (det) {Detection worker:\\screening, calibrator,\\Shapley values};
+\node[box, below=10mm of pg] (det) {Detection worker:\\screening, ranking\\model, Shapley values};
 \node[box, left=14mm of det] (rest) {REST API\\(FastAPI, roles,\\audit log)};
 \node[box, left=of rest] (ui) {Web interface:\\queue, item card,\\verdicts, reports};
 \node[box, left=of ui] (users) {Auditor, analyst,\\administrator};
-\node[box, below=7mm of det] (train) {Offline retraining\\of the calibrator};
+\node[box, below=7mm of det] (train) {Offline retraining\\of the ranking model};
 \draw[arr] (api) -- (sync); \draw[arr] (sync) -- (mongo); \draw[arr] (mongo) -- (norm); \draw[arr] (norm) -- (pg);
 \draw[arr] (pg) -- (det);
 \draw[arr] (det) -- node[above, font=\scriptsize]{results} (rest);
@@ -480,17 +527,15 @@ minutes.
 \draw[arr, dashed] (train) -- (det);
 \end{tikzpicture}
 \caption{Architecture of the information system. Solid arrows: data flow; dashed: the retrained
-calibrator replaces the default model after its training set has been reviewed.}
+ranking model replaces the default model after its training set has been reviewed.}
 \label{fig:architecture}
 \end{figure*}
 
-An auditor defines a selection by CPV codes, period and units; before the run the system reports a
-homogeneity index of the selection (the spread of its categories), because detection is more precise in
-homogeneous selections. Detection runs in a separate worker: for the reference selection of 16{,}103 items
-the full pipeline takes about 38~s, or about 45~s including Shapley values for the candidates. Results are cached by
-selection and parameters, so a repeated request returns immediately.
+An auditor defines a selection by CPV codes, period and units; the system reports its homogeneity
+before the run. For the reference selection of 16{,}103 items detection takes about 45~s including Shapley
+values, and results are cached by selection and parameters.
 
-Each analysed item receives a risk score, the decision of the calibrator, the data-error indicator, the
+Each analysed item receives a risk score, the decision of the ranking model, the data-error indicator, the
 group it was compared with and, for candidates, the feature contributions. The review queue lists the
 union of high-risk items and likely data errors and can be filtered by either signal. A reviewer opens
 an item card with the plain-language explanation, the contributions and comparable purchases, and
@@ -500,39 +545,52 @@ their history, and changes of users and parameters are recorded in an audit log 
 Three roles separate duties: analysts synchronise data and may override detection parameters,
 auditors review items, and administrators manage users and default parameters.
 
-Under a load test with 100 concurrent simulated users following auditor and analyst scenarios, run with
-all services and the load generator on one Docker host with 4 virtual CPUs and 3.8~GB of memory, the
-system served about 48 requests per second without errors with a 95th-percentile latency of
-1.8--1.9~s; indexing the queue, the item card and the item lists reduced the corresponding query times by
-factors of 16--36. The code base is covered by 154 automated tests and is published under the AGPL-3.0
-licence.
+On a single host with 4 virtual CPUs, the system served 100 concurrent simulated users without errors
+(95th-percentile latency below 2~s). The back end is covered by 154 automated tests (pytest) and the code is
+published under the AGPL-3.0 licence.
 
 %==============================================================================
 \section{Evaluation design}\label{sec:eval}
 
 \paragraph{Stratified annotation} True anomalies are rare, so a simple random sample would contain few
-positives. We stratified the reference selection by the decision of the first system version (v1): the 50
-highest-risk flagged items (\emph{top}), the remaining 577 flagged items (\emph{mid}) and 14{,}823 unflagged
-analysed items (\emph{normal}); 50, 100 and 250 items were annotated respectively. Population metrics are
-estimated with Horvitz--Thompson weights $w_h=N_h/n_h$~\cite{horvitz1952sampling}; confidence intervals use a
-stratified bootstrap with 2{,}000 replicates~\cite{efron1993bootstrap}.
+positives. We stratified the reference selection by the decision of the first system version (v1) and, among
+the items v1 did not flag, by the size of the deviation: the 50 highest-risk flagged items (\emph{top}), the
+other 580 flagged items (\emph{mid}), 992 unflagged items with $|z|\ge2$ under CAPS screening or under the
+3$\sigma$ rule (\emph{moderate}), and the remaining 13{,}828 analysed items (\emph{normal}). The first three
+strata were annotated in full and the last by a simple random sample of 500 items: 2{,}122 items in total.
+Population metrics are estimated with Horvitz--Thompson weights $w_h=N_h/n_h$~\cite{horvitz1952sampling},
+where $n_h$ counts the judged items of the stratum; confidence intervals use a stratified bootstrap with
+2{,}000 replicates~\cite{efron1993bootstrap}. Because three strata are censuses, no single annotated item
+carries more than 28 population items, and the queue metrics of Section~\ref{sec:res-quality} are estimated
+almost entirely from fully annotated strata. A first subsample of 400 of these items (50, 100 and 250 from
+top, mid and the two unflagged strata together) was annotated earlier and is used for the comparisons with
+other annotation rounds.
 
 \paragraph{Annotation protocol} An item is \emph{confirmed} if an auditor should examine its unit price:
 a substantial deviation from comparable goods not explained by the description (as a guide, above
 $\sim$2$\times$ or below $\sim$0.4$\times$ the typical price), a price that clearly refers to another unit
 (pack, gram, whole lot), or another evident data error. Items whose description does not allow a judgement
 are marked \emph{cannot judge} and excluded; excluding them assumes that they are not informative about
-the other labels. Both annotation rounds were performed by a large language model (Claude, Anthropic)
-under this written protocol, which served as the instruction. The sighted round was produced in
-September 2026 in two waves (125 and 275 cards, batches of 25--55; model version not recorded). The blind
-round was produced on 24~November~2026 by Claude Opus~5.5 in eight batches of 50 cards. It was not an
-isolated annotator: the same session had access to the project repository, knew the purpose of the study,
-had seen aggregate statistics of the sighted round (but not its per-item labels while annotating) and had
-built the blind cards itself; only the cards' content was restricted to the item record and neutral
-references. The human check of 80 items (Section~\ref{sec:res-labels}) was performed by the first author,
-who is not a professional auditor, on the same blind cards with the model's labels hidden. The protocol (in
-Ukrainian and English), all cards and labels are published with the code; prompts beyond the protocol were
-not used and no transcripts are published. Table~\ref{tab:examples} shows typical cases of each label.
+the other labels.
+
+\paragraph{Annotators} Annotation follows the written protocol and is performed by isolated
+language-model annotators: three models of different size (Claude Opus~5.5, Sonnet~5.5 and Haiku~5.5) each
+labelled all cards in batches of 100, with a fresh instance per batch that received only a text file with
+its role (``an auditor of the State Audit Service of Ukraine checking unit prices''), the protocol and its
+cards in a model-specific random order, and no other information about the data, the system or the study.
+The tool-call logs confirm that each instance only read its batch file and wrote its answer. The label of an
+item is the majority of the three models; items without a majority, or with a majority for \emph{cannot
+judge}, are excluded. Cards are \emph{blind}: they show the item record and neutral reference prices
+(median, 10th--90th percentile and eight random examples of items with the same CPV code and unit, widening
+to five, four or three digits if fewer than five exist), never a decision or score of the system. Cards also
+show the procuring entity's name, as the system does to an auditor.
+
+On the first 400 items, three further label sets serve as robustness checks: a \emph{sighted} round whose
+cards displayed the v1 decision, a blind round performed by a working session that had access to the study
+context (to exclude any influence of that context, the isolated round repeats it), and a \emph{human check}
+of 80 blind cards by the first author with all model labels hidden. The protocol (in Ukrainian and
+English), the batch files, all cards and labels are published with the code. Table~\ref{tab:examples} shows
+typical cases of each label.
 
 \begin{table*}[t]
 \caption{Examples from the blind annotation (descriptions translated from Ukrainian). Reference: median
@@ -558,157 +616,228 @@ Various food products & 42.31 UAH/unit & 153 & 431 UAH/unit (34) & cannot judge 
 \end{tabular}
 \end{table*}
 
-\paragraph{Sighted and blind rounds} In the first (\emph{sighted}) round, annotation cards displayed the
-v1 decision and risk score together with the median and three comparable items of the pipeline's own
-group; the cards also carried the stratum and the price ratio and were ordered by stratum, the top stratum
-by decreasing risk. Because this can anchor the annotator on the model's output, we re-annotated all 400 items
-\emph{blind}: cards show only the item record and neutral reference prices (median, 10th--90th percentile
-and eight random examples of items with the same CPV code and unit, drawn directly from the database rather
-than from the pipeline's groups; for three items the code-level references were too few and the five- or
-four-digit category was used), in shuffled order. The rounds therefore differ in more than the display
-of the decision: the reference information, the card format and the annotation session differ as well. All
-results below use the blind labels unless stated otherwise.
+\paragraph{Human check} The 80 items of the human check were drawn by the label of the blind round
+(30 of its 54 confirmed and 50 of its 337 not confirmed items), so they form the second phase of a two-phase
+sample~\cite{sarndal1992model}; an item's weight is the product of its stratum weight and the inverse of its
+second-phase inclusion probability.
 
-\paragraph{Evaluation of the ranking model} The calibrator is evaluated with nested cross-validation: five outer
+\paragraph{Evaluation of the ranking model} The ranking model is evaluated with nested cross-validation: five outer
 folds repeated five times; in each outer training set the decision threshold is chosen by an inner
-five-fold cross-validation maximising design-weighted F1. Reported calibrator scores therefore come only
-from models that have not seen the item and whose threshold was not tuned on it. The bootstrap intervals
-resample items with these predictions fixed; they do not include the variance of refitting the model, so
-they understate the total uncertainty. Thirteen annotated items that fall into groups too small for v2 are
-scored 0.
+five-fold cross-validation maximising design-weighted F1. Reported scores therefore come only
+from models that have not seen the item and whose threshold was not tuned on it. Two kinds of interval are
+reported. The \emph{fixed-prediction} stratified bootstrap (2{,}000 replicates) resamples items with these
+predictions fixed. The \emph{refit} bootstrap (400 replicates) resamples items within strata, refits the
+model and selects its threshold on each replicate, and evaluates it on the out-of-bag items; it includes the
+variance of fitting and of threshold selection. For the gains of the ranking model over the comparison
+methods we report one-sided bootstrap $p$-values with Holm's correction~\cite{holm1979simple}. Annotated
+items that fall into groups too small for CAPS are scored 0.
 
 \paragraph{Baselines and alert budget} We compare with 3$\sigma$ and Tukey rules on log prices within
 CPV class $\times$ unit (an auditor without the system) and within the eight-digit code, and with
 Isolation Forest, LOF and ECOD applied (i) to log prices within the pipeline's groups and (ii) to the 19
-calibrator features without labels. Since unsupervised detectors have no natural threshold, we compare them
+ranking-model features without labels. Since unsupervised detectors have no natural threshold, we compare them
 at an equal alert budget of 4\% of analysed items (the share flagged by v1) and by average precision (AP),
 which does not depend on a threshold. Detectors run within groups return the percentile rank of an
-item in its group, which makes scores comparable across groups but gives the top item of every group the
-same score; this handicaps their ranking across groups and hence their AP.
+item in its group, which handicaps their ranking across groups and hence their AP. Because the annotation protocol
+names guide values ($2\times$, $0.4\times$ the typical price), we also evaluate the \emph{protocol rule}
+that flags an item whose price is above twice or below 0.4 times the median of its eight-digit CPV code and
+unit and ranks items by the absolute log ratio; it tests whether the labels merely restate the guide values.
 
-\paragraph{Synthetic errors} Annotations measure what an annotator considers relevant; they cannot
-measure recall for error types that are rare in a 400-item sample. We therefore inject errors with known
-ground truth into 3\% of items, in equal shares of four types typical of procurement records:
+\paragraph{Stronger supervised baselines and feature ablation} The ranking model is compared, under the
+same nested cross-validation and the same 19 features, with a gradient-boosting model without monotone
+constraints, an $L_2$-regularised logistic regression ($C=1$, balanced class weights) on standardised features and a random forest (500
+trees, class weights balanced per bootstrap sample, at least three items per leaf). Feature groups are ablated cumulatively:
+deviation features only; plus group context; plus units and packs; and all features without the four that
+receive no attribution.
+
+\paragraph{Direct evaluation of the comparability layer} Two tasks were given to isolated annotators
+(Opus~5.5 and Sonnet~5.5). \emph{Pack sizes}: for 300 random CPV~15 descriptions (200 with piece-type units)
+they extracted the net content per unit if stated. \emph{Groups}: for 100 random within-group pairs from each
+of three schemes --- CAPS groups, CAPS without the semantic split, and CPV class $\times$ unit --- pooled and
+shuffled, they judged whether the two goods are comparable in price per unit, without knowing the scheme.
+We further vary the parameters of the semantic split
+(silhouette threshold, maximum $k$, minimum group size) and replace TF-IDF by multilingual sentence
+embeddings~\cite{reimers2019sbert}.
+
+\paragraph{Held-out category and time} We annotated 200 items of the held-out CPV~03 (agricultural
+products) with the same isolated procedure, stratified by the CAPS screening decision (all 40 highest-risk
+flagged items, 60 of the other 113 flagged, 100 of 6{,}007 unflagged), and apply the CPV~15 ranking models
+without retraining. Within CPV~15 we split the annotated items at the median publication date
+(17~September 2026) and train on one half, evaluate on the other, in both directions.
+
+\paragraph{Synthetic errors} To measure recall for error types that are rare among annotated items, we
+inject errors with known ground truth into 3\% of items, in equal shares of four types typical of procurement records:
 \emph{moderate} price deviations ($\times2$, $\times3$, $\times0.4$, $\times0.5$), \emph{strong} deviations
 ($\times5$, $\times10$, $\times0.1$, $\times0.2$), \emph{unit-scale} errors ($\times1000$ or $\times0.001$,
 grams vs.\ kilograms, kilograms vs.\ tonnes) and \emph{lot totals} entered as unit prices (price multiplied
 by the quantity, for items with quantity $\ge5$). We repeat the injection with three seeds in CPV~15 and in
-the held-out CPV~03 and apply the calibrators without retraining. Genuine anomalies already present in the
-data are unlabelled and count as false positives, so precision is a lower bound and methods that flag fewer
-items are favoured in precision and F1; recall by error type is exact. The Isolation Forest baseline is
-given the alert budget of the calibrator trained on sighted labels (6.5\% in CPV~15).
+the held-out CPV~03 and apply the ranking models without retraining. Genuine anomalies in the data count as false positives, so
+precision is a lower bound that favours methods flagging fewer items; recall by error type is exact. The Isolation Forest baseline is
+given a fixed alert budget of 6.5\% of items.
 
 %==============================================================================
 \section{Results}\label{sec:results}
 
-\subsection{Annotation agreement and anchoring}\label{sec:res-labels}
+\subsection{Annotation}\label{sec:res-labels}
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{fig_labels}
-\caption{Blind labels by stratum of the stratified sample. Data errors (wrong unit, lot totals,
-implausible values) are concentrated among the highest-risk items of v1; over- and under-pricing is more
-common among the other flagged items; a single confirmed case occurs among the 247 judged unflagged
-items.}
+\caption{Isolated majority labels by stratum of the stratified sample. Data errors (wrong unit, lot
+totals, implausible values) are concentrated among the highest-risk items of v1; over- and under-pricing
+dominates among the other flagged items and the unflagged items with a large deviation.}
 \label{fig:labels}
 \end{figure}
 
-Of the 400 items, the blind annotation confirmed 54 and marked 9 as \emph{cannot judge}
-(Fig.~\ref{fig:labels}). Over half of the confirmed items are data errors rather than price deviations:
-unit errors (a price per kilogram entered for a gram, or the price of a 200~g pack entered per kilogram)
-and other data errors such as lot totals entered as unit prices. For an audit body both kinds matter ---
-the first can hide or simulate over-pricing, the second distorts published spending statistics.
-Agreement between
-the sighted and the blind annotation is high (Cohen's $\kappa=0.82$~\cite{cohen1960kappa} on the 376 items
-judged in both rounds; $\kappa=0.68$ including the \emph{cannot judge} class), but the disagreements are not
-symmetric. Among items flagged by v1, the sighted round confirmed 14 items that the blind round did not,
-against 4 in the opposite direction (3 of which the sighted round had marked \emph{cannot judge});
-confirmation rates fell from 52\% to 42\% in the top stratum and from 37\% to 32\% in the mid stratum.
-Among unflagged items the sighted round also confirmed more items (4 vs.\ 1), which anchoring on an
-unflagged decision would not predict and which points to a generally more lenient sighted round; it also
-used \emph{cannot judge} twice as often (17 vs.\ 9). The shift among flagged items is
-consistent with anchoring on the displayed decision, but because the rounds also differ in reference
-information and session, it cannot be attributed to anchoring alone (Fig.~\ref{fig:agreement}, left).
+The three isolated annotators agree at Cohen's $\kappa=0.66$--0.80~\cite{cohen1960kappa} (raw agreement
+90--95\%; because confirmed items are rare, we report raw agreement next to $\kappa$~\cite{byrt1993bias});
+the two larger models agree most ($\kappa=0.80$). Their majority confirms 313 of the 2{,}122 items, rejects
+1{,}722 and leaves 87 without a usable label. Confirmed anomalies occur in every stratum
+(Fig.~\ref{fig:labels}): 23 among the 46 judged top items, 170 among the other flagged items, 119 among the
+unflagged items with a large deviation and 1 in the random sample of the remaining items. The estimated
+share of relevant items among the analysed items is 2.3\%, about 360 items in the reference selection, of
+which v1 flagged about 55\%. Over half of the confirmed top items are data errors rather than price
+deviations: unit errors (a price per kilogram entered for a gram, or the price of a 200~g pack entered per
+kilogram) and lot totals entered as unit prices. For an audit body both kinds matter --- the first can hide
+or simulate over-pricing, the second distorts published spending statistics.
+
+On the first 400 items, the isolated majority agrees with the blind-session round at $\kappa=0.89$, and
+the blind-session round with the sighted round at $\kappa=0.82$ (Fig.~\ref{fig:agreement}); the sighted round, whose cards showed the v1
+decision, confirmed more of the items v1 had flagged (14 against 4), consistent with anchoring on the
+displayed decision. The human check agrees with the isolated majority at $\kappa=0.62$ (75 judged items);
+most disagreements are goods whose neutral reference prices are not truly comparable --- vanilla sugar next
+to ordinary sugar, dry yeast next to fresh yeast --- where the human followed the reference prices literally
+and the models adjusted for the product. Comparability thus matters for human judgement as well, which
+supports the emphasis of Section~\ref{sec:method} on the comparability layer.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.78\textwidth]{fig_agreement}
-\caption{Agreement between annotation rounds (all items shown; $\kappa$ computed on the items judged in
-both, $n=376$ and $n=78$). Left: the sighted round (annotator saw the v1 decision) against the blind round;
-the 17 items confirmed only by the sighted round are mostly items flagged by v1.
-Right: the human check against the blind language-model annotation; the human confirmed 12 items the model
-did not, mostly goods whose reference prices were not comparable.}
+\caption{Agreement between annotation rounds on the first 400 items ($\kappa$ computed on the items judged
+in both). Left: the sighted round (annotator saw the v1 decision) against the blind round. Right: the human
+check against the isolated majority.}
 \label{fig:agreement}
 \end{figure*}
 
-A human annotator (not a professional auditor) labelled a subsample of 80 blind cards (30 confirmed and 50
-not confirmed by the blind annotation, order shuffled, annotation hidden). On the 78 items both judged,
-raw agreement was 82\% and $\kappa=0.64$. Disagreements were again asymmetric: the human flagged 12 items
-the model did not, against 2 in the opposite direction. Most of the 12 are goods whose neutral reference
-prices are not truly comparable --- vanilla sugar shown next to ordinary sugar, dry yeast next to fresh
-yeast, whole-grain pasta, juice in 200~ml packs --- where the human followed the reference prices literally
-and the model adjusted for the product. Comparability thus limits not only automatic screening but also
-human judgement, which supports the emphasis of Section~\ref{sec:method} on the comparability layer.
-
-\subsection{Detection quality}
+\subsection{Detection quality}\label{sec:res-quality}
 
 \begin{table*}[t]
 \centering
-\caption{Design-weighted quality on blind labels (reference selection, CPV 15). P, R, F1 at the method's
-own threshold or at the 4\% alert budget; AP is threshold-free.}
+\caption{Design-weighted quality on the reference selection (CPV 15). Primary: the isolated majority on
+2{,}122 items (2{,}035 judged). For comparison, AP on the first 400 items under the isolated majority, the
+blind-session round and the human check (75 items, two-phase weights; for methods whose scores were stored).
+F1 at the method's own threshold or at the 4\% alert budget; AP is threshold-free. Supervised scores come
+from nested cross-validation on the respective labels.}
 \label{tab:labels}
 \small
-\begin{tabular}{lcccc}
+\begin{tabular}{lccccc}
 \toprule
-Method & P & R & F1 & AP \\
+ & \multicolumn{2}{c}{2{,}122 items} & \multicolumn{3}{c}{First 400 items, AP} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-6}
+Method & F1 & AP & Isolated & Blind session & Human \\
 \midrule
-3$\sigma$, CPV class $\times$ unit & 0.489 & 0.427 & 0.456 & 0.506 \\
-Tukey (IQR), CPV class $\times$ unit & 0.274 & 0.645 & 0.384 & 0.455 \\
-Tukey (IQR), CPV code $\times$ unit, 4\% budget & 0.331 & 0.623 & 0.432 & 0.449 \\
-Isolation Forest in pipeline groups, 4\% & 0.413 & 0.711 & 0.522 & 0.395 \\
-LOF in pipeline groups, 4\% & 0.219 & 0.715 & 0.336 & 0.176 \\
-ECOD in pipeline groups, 4\% & 0.245 & 0.776 & 0.372 & 0.285 \\
-Isolation Forest on calibrator features, 4\% & 0.150 & 0.405 & 0.219 & 0.153 \\
-ECOD on calibrator features, 4\% & 0.171 & 0.492 & 0.254 & 0.176 \\
+\multicolumn{6}{@{}l}{\emph{Rules (no labels)}} \\
+3$\sigma$, CPV class $\times$ unit & .377 & .441 & .472 & .506 & .654 \\
+Tukey (IQR), CPV class $\times$ unit & .347 & .353 & .497 & .455 & -- \\
+Tukey (IQR), CPV code $\times$ unit, 4\% budget & .363 & .352 & .491 & .449 & -- \\
+Protocol rule: $>2\times$ or $<0.4\times$ code median & .255 & .266 & .313 & .318 & .373 \\
 \midrule
-v1 (screening only) & 0.339 & 0.780 & 0.473 & 0.493 \\
-\quad + pack-size normalisation & 0.473 & 0.952 & 0.632 & 0.544 \\
-\quad + finer semantic split (v2 screening) & 0.478 & 0.952 & 0.637 & 0.544 \\
-v2 screening without CPV grouping & 0.405 & 0.423 & 0.414 & 0.382 \\
-v2 screening without semantic split & 0.320 & 0.602 & 0.418 & 0.358 \\
+\multicolumn{6}{@{}l}{\emph{Unsupervised detectors, 4\% budget}} \\
+Isolation Forest in pipeline groups & .457 & .334 & .457 & .395 & -- \\
+LOF in pipeline groups & .327 & .165 & .170 & .175 & -- \\
+ECOD in pipeline groups & .372 & .280 & .325 & .282 & -- \\
+Isolation Forest on the 19 ranking-model features & .265 & .200 & .153 & .155 & -- \\
+ECOD on the 19 ranking-model features & .305 & .247 & .183 & .176 & -- \\
 \midrule
-\textbf{v2: screening + monotone calibrator (nested CV)} & \textbf{0.637} & \textbf{0.796} & \textbf{0.708} & \textbf{0.808} \\
-Hybrid: extremes always flagged + calibrator & 0.500 & 0.865 & 0.634 & 0.612 \\
+\multicolumn{6}{@{}l}{\emph{Screening stage and its ablations}} \\
+v1 (screening only) & .416 & .342 & .471 & .489 & .654 \\
+\quad + pack-size normalisation & .487 & .453 & .527 & .543 & -- \\
+\quad + finer semantic split (= CAPS screening) & .481 & .460 & .534 & .544 & .595 \\
+CAPS screening without CPV grouping & .317 & .237 & .475 & .399 & -- \\
+CAPS screening without semantic split & .366 & .326 & .400 & .358 & -- \\
+\midrule
+\multicolumn{6}{@{}l}{\emph{Supervised on the same 19 features (nested CV)}} \\
+\textbf{CAPS: screening + monotone GBM ranking model} & \textbf{.642} & \textbf{.665} & \textbf{.616} & \textbf{.809} & \textbf{.533} \\
+GBM without monotone constraints & .639 & .666 & .608 & .808 & .533 \\
+Logistic regression & .451 & .460 & .504 & .525 & .372 \\
+Random forest & .667 & .693 & .647 & .832 & .579 \\
+Monotone GBM, $|z|$ and description distance only & .517 & .557 & -- & -- & -- \\
+Monotone GBM, deviation features only & .536 & .536 & .440 & .618 & .579 \\
+\quad + group context & .640 & .664 & .613 & .824 & .541 \\
+\quad + units and packs & .636 & .672 & .620 & .820 & .544 \\
+Monotone GBM without 4 low-attribution features & .641 & .667 & .613 & .814 & .535 \\
+Hybrid: extremes always flagged + ranking model & .604 & .598 & .566 & .611 & -- \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
-Table~\ref{tab:labels} summarises the results; AP denotes the design-weighted average precision. Three
-findings stand out. First, some form of grouping is essential, but a simple rule already captures much of
-it: the 3$\sigma$ rule on CPV class $\times$ unit reaches AP 0.51, the full screening stage 0.54; removing
-CPV grouping or the semantic split from the screening stage lowers its AP to 0.38 and 0.36, and pack-size
-normalisation raises AP from 0.49 to 0.54. (The F1 values of the screening variants at their own
-thresholds, 0.47 to 0.64, mostly reflect those thresholds: at the common 4\% budget their F1 is 0.59 in
-all three cases.) Second, by AP generic unsupervised detectors do not beat simple robust rules on this
-problem: within the same groups, Isolation Forest, LOF and ECOD reach AP of 0.18--0.40; applied
-to the 19 calibrator features without labels they perform worst (AP 0.15--0.18), because those features are
-informative only in combination with the annotator's notion of relevance. By F1 at the 4\% budget,
-however, Isolation Forest within groups (0.52) does better than the 3$\sigma$ rule (0.46) and v1 at its own
-threshold (0.47). Third, the learned ranking is the
-largest single improvement: AP rises to 0.81, a gain of 0.31 over v1 (95\% interval $[0.17, 0.43]$), 0.28
-over the 3$\sigma$ rule ($[0.10, 0.44]$) and 0.24 over the screening stage ($[0.06, 0.40]$). The gain in F1
-at the selected threshold (0.47 $\to$ 0.71) is less certain, $[-0.01, 0.44]$, because the threshold is chosen
-on few positives in inner folds. The \emph{hybrid} variant, which flags every extreme regardless of the
-score, lowers AP to 0.61: the annotation does not consider every extreme price relevant, often because the
-good is not comparable with its group. This gap rests largely on two unflagged items (weight 60 each)
-that are extremes but were labelled not anomalous; without them, AP is 0.82 for the ranking model and 0.74
-for the hybrid. On the sighted labels the conclusions are unchanged (AP 0.47 $\to$
-0.75, F1 0.47 $\to$ 0.75).
+Table~\ref{tab:labels} summarises the results; AP denotes the design-weighted average precision. Five
+findings stand out.
 
-The recall component of these estimates rests on few items in the large unflagged stratum: its single
-confirmed item carries 22\% of the weighted positives. Without it, AP is 0.79 for the ranking model, 0.55
-for the 3$\sigma$ rule and the screening stage and 0.49 for v1, so the ordering does not depend on this
-item.
+\emph{Comparable groups are the basis of screening.} The 3$\sigma$ rule on CPV class $\times$ unit reaches
+AP 0.44, v1 0.34 and CAPS screening 0.46. Each step of the comparability layer contributes: pack-size
+normalisation raises AP from 0.34 to 0.45, and removing the CPV grouping or the semantic split lowers the AP
+of CAPS screening from 0.46 to 0.24 and 0.33 (Fig.~\ref{fig:ablation} shows the same ablations under all
+label sets).
+
+\emph{Generic unsupervised detectors do not beat robust rules by AP} (0.17--0.33 within groups, 0.20--0.25
+on the ranking-model features).
+
+\emph{The labels do not restate the protocol's guide values:} the protocol rule has the lowest AP of all
+rules (0.27).
+
+\emph{The ranking model gives the largest gain.} CAPS with its ranking model reaches AP 0.67, against 0.46
+for screening alone, 0.44 for the 3$\sigma$ rule and 0.34 for v1. The refit bootstrap, which includes the
+variance of fitting the model and selecting its threshold, gives out-of-bag AP gains of 0.16 over CAPS
+screening (95\% interval $[0.07, 0.24]$), 0.18 over the 3$\sigma$ rule ($[0.09, 0.28]$) and 0.28 over v1
+($[0.18, 0.37]$), all significant after Holm correction ($p<0.001$); the F1 gains over the 3$\sigma$ rule
+(0.20) and v1 (0.17) are significant as well ($p=0.03$, $0.04$). The ordering of methods is the same on the
+first 400 items under the isolated and the blind-session labels.
+
+\emph{The features matter more than the model class.} A random forest on the same features is slightly
+better than the monotone GBM (AP 0.69 vs.\ 0.67), the unconstrained GBM is equal, and logistic regression is
+clearly worse (0.46): the relation between the screening features and relevance is non-linear. The group
+context (spread, size, description distance, generic descriptions) carries the gain: deviation features
+alone give AP 0.54, the deviation and the description distance 0.56, adding the group context 0.66; the
+four low-attribution features can be removed without loss. We keep the monotone GBM because its
+constraint guarantees that a larger deviation never lowers the score, at a cost within the noise of the
+evaluation. The \emph{hybrid} variant, which flags every extreme regardless of the score, lowers AP to
+0.60: the annotators do not consider every extreme price relevant, often because the good is not comparable
+with its group.
+
+\begin{table*}[t]
+\centering
+\caption{The audit queue: design-weighted precision among the first $k$ items of each ranking in the
+reference selection (15{,}450 analysed items), and the potential overpayment of the confirmed over-priced
+items among them (price above the reference median times quantity). Supervised scores are out-of-fold for
+annotated items.}
+\label{tab:budget}
+\small
+% --- table budget (generated by tables.py) ---
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{4}{c}{Precision among the first $k$ alerts} & \multicolumn{2}{c}{Overpayment, UAH m} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-7}
+Method & $k=50$ & $k=100$ & $k=200$ & $k=400$ & $k=200$ & $k=400$ \\
+\midrule
+3$\sigma$, CPV class $\times$ unit & 0.78 & 0.65 & 0.57 & 0.46 & 0.97 & 1.36 \\
+v1 (earlier deployed version) & 0.50 & 0.49 & 0.39 & 0.39 & 0.46 & 1.31 \\
+CAPS screening & 0.75 & 0.69 & 0.59 & 0.47 & 0.65 & 1.50 \\
+\textbf{CAPS} (screening + ranking model) & 1.00 & 0.98 & 0.87 & 0.59 & 1.00 & 1.28 \\
+Random forest, same features & 1.00 & 1.00 & 0.86 & 0.63 & 1.06 & 1.70 \\
+\bottomrule
+\end{tabular}
+% --- end table budget ---
+\end{table*}
+
+\paragraph{The audit queue} Table~\ref{tab:budget} reports what an audit unit obtains when it reviews the
+first $k$ items of each ranking. Among the first 100 alerts of CAPS, 98\% are confirmed anomalies (95\%
+interval $[0.95, 1.00]$), against 69\% for CAPS screening alone, 65\% for the 3$\sigma$ rule and 49\% for v1;
+among the first 200, 87\% against 59\%, 57\% and 39\%. The first 200 alerts of CAPS cover a potential
+overpayment of about UAH~1.0 million, as much as the 3$\sigma$ rule and twice as much as v1, with a third
+of the 3$\sigma$ rule's false alerts. The advantage is concentrated at the top of the queue, where an audit
+unit works: at $k=400$, beyond the about 360 relevant items in the selection, all methods approach each
+other.
 
 \begin{figure}[t]
 \centering
@@ -718,55 +847,88 @@ and observed confirmation rate per score bin; numbers: items per bin.}
 \label{fig:reliability}
 \end{figure}
 
-The scores are reasonably reliable at both ends of the scale --- items scored above 0.9 are confirmed in
-89\% of the weighted cases, items below 0.1 in 0.1\% --- but over-estimate the confirmation rate in the
-middle (Fig.~\ref{fig:reliability}); the design-weighted Brier score is 0.007, against 0.017 for a constant
-prediction of the base rate. We therefore use the scores for ranking and thresholding, not as probabilities.
+The scores are reliable at both ends of the scale --- items scored above 0.9 are confirmed in 95\% of the
+weighted cases, items below 0.1 in 0.2\% --- but over-estimate the confirmation rate in the middle
+(Fig.~\ref{fig:reliability}). We therefore use the scores for ranking and thresholding, not as
+probabilities.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{fig_pr}
-\caption{Design-weighted precision--recall curves on blind labels. The ranking model keeps precision
-at about 0.75 or higher up to a recall of 0.6, where the screening stage and the baselines are below 0.5.}
+\caption{Design-weighted precision--recall curves on the 2{,}122 isolated labels (nested cross-validation
+for the ranking model).}
 \label{fig:pr}
 \end{figure}
 
-Fig.~\ref{fig:pr} shows the same comparison over all thresholds. The ranking model dominates the
-screening stage and the baselines in the high-precision region that matters for an audit queue: an auditor
-works through the top of the list, and every false alarm there costs review time. At high recall the
-curves converge, because the remaining confirmed items are those that no method ranks highly.
+Fig.~\ref{fig:pr} shows the same comparison over all thresholds. Up to a recall of 0.5 the ranking model
+keeps a weighted precision of 0.84 or more, where the screening stage and the 3$\sigma$ rule fall to 0.46--0.48
+and v1 to 0.36; this is the region that matters for an audit queue. Beyond a recall of about 0.7 all methods
+converge: the remaining confirmed items deviate little from their groups and are ranked low by every
+method.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.85\textwidth]{fig_ablation}
-\caption{Average precision of the screening stage, its ablations and the ranking model under the three
-label variants. In all three, removing CPV grouping or the semantic split lowers AP of the screening stage
-by 0.11--0.19. The gain from the ranking model is large on the language-model labels and small on the
-labels with human corrections.}
+\caption{Average precision of the screening stage, its ablations and CAPS with the ranking model under the
+2{,}122 isolated labels and, on the first 400 items, under the isolated, blind-session and sighted labels.
+Removing the CPV grouping or the semantic split lowers AP of the screening stage under every label set.}
 \label{fig:ablation}
 \end{figure*}
 
-\paragraph{Sensitivity to the annotator} Substituting the human labels on the 80 verified items changes
-the picture considerably: 63 instead of 54 items are confirmed, most of the additions are goods whose
-reference prices are not comparable, and the labels now mix two standards. Six of the twelve human-only
-confirmations fall into the unflagged stratum, of which the human checked 36 of 247 items; the seven
-confirmed unflagged items carry 65\% of the weighted positives. The screening-based methods lose quality
-(v1: AP 0.36; screening stage of v2: AP 0.44), whereas some detectors gain (ECOD within groups: AP 0.29
-$\to$ 0.30, F1 0.37 $\to$ 0.44; Isolation Forest on the calibrator features: AP 0.15 $\to$ 0.35). That the
-human confirmed six of 36 unflagged items the language model rejected suggests that, under human-like
-labels, the population recall of all methods would be much lower than the blind labels indicate. The ranking model remains the best ranker by AP (0.48), but its F1 (0.43) is no better than that
-of ECOD within the pipeline's groups (0.44), and its AP gains are no longer significant: 0.12 over v1
-(95\% interval $[-0.04, 0.33]$) and 0.09 over the 3$\sigma$ rule ($[-0.09, 0.30]$). The benefit of the learned ranking is therefore tied to a consistent notion of relevance
-in the labels it is trained and evaluated on, while the effect of the grouping ablations is similar across
-label variants (Fig.~\ref{fig:ablation}).
+\paragraph{The human standard} Against the human check (75 items of the first 400, two-phase weights;
+Table~\ref{tab:labels}, last column) the simple rules rank on par with the learned ranking (AP 0.65 for the
+3$\sigma$ rule and v1, 0.60 for CAPS screening, 0.53 for the ranking model trained on the first 400 isolated
+labels); with 75 items the intervals are wide (difference to the 3$\sigma$ rule $-0.10$, $[-0.49, 0.30]$).
+The human confirmed more items whose reference prices were not comparable, so the standard differs in the
+items a reviewer would excuse by product differences; which standard an audit body adopts is its decision,
+and the ranking model is retrained on the verdicts it collects.
 
-\subsection{Synthetic errors and a held-out category}
+\subsection{The comparability layer}\label{sec:res-comparability}
+
+\begin{table}[t]
+\centering
+\caption{Direct evaluation of the comparability layer by two isolated annotators (Opus / Sonnet).}
+\label{tab:comparability}
+\footnotesize
+\begin{tabular}{@{}p{0.62\columnwidth}cc@{}}
+\toprule
+\multicolumn{3}{@{}l}{\emph{Pack-size parser, 300 descriptions}} \\
+Precision / recall of pack-size detection & .91 / .91 & .90 / .91 \\
+Extracted size equal to the annotator's, among detections & .99 & .98 \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Share of within-group pairs judged comparable, 100 pairs per scheme}} \\
+CPV class $\times$ unit (3$\sigma$ baseline) & .38 & .39 \\
+CAPS groups without the semantic split & .38 & .33 \\
+CAPS groups & .63 & .61 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:comparability} evaluates the comparability layer directly. The pack-size parser agrees
+with the annotators on whether a description states a pack size in 91\% of the cases in both directions,
+and when both find one, the extracted size is the same in 98--99\% of the cases. Of 100 random pairs
+of items compared with each other by the system, 61--63\% are judged comparable in price per unit, against
+33--39\% for the pipeline without the semantic split and for the class-level groups of the 3$\sigma$
+baseline; pairs judged not comparable fall from about 30\% to 7\%. The two annotators agree on 82--88\% of
+the pairs. The semantic split is thus the component that makes groups comparable, consistent with its
+ablation in Table~\ref{tab:labels}.
+
+The parameters of the semantic split were not tuned on labels. Varying them shows that the screening
+stage is insensitive to them (AP 0.50--0.56 on the first 400 isolated labels over silhouette thresholds 0.05--0.30,
+$k\le3$ to $k\le12$, minimum group sizes 20--100 for the split and 5--20 for analysis; ranking model
+0.55--0.69). The silhouette threshold is not binding: every accepted split in the reference
+selection has a silhouette above 0.2. Replacing TF-IDF by multilingual sentence
+embeddings (paraphrase-multilingual-MiniLM-L12-v2) with the same $k$-means and silhouette rule lowers AP of
+the screening stage from 0.54 to 0.48 and of the ranking model from 0.61 to 0.57: for short, domain-specific
+descriptions, lemmatised TF-IDF separates goods at least as well as general-purpose embeddings.
+
+\subsection{Synthetic errors}
 
 \begin{table*}[t]
 \centering
 \caption{Injected errors (3\% of items, three seeds; mean). Precision is a lower bound; R by type is
-recall for moderate, strong, unit-scale and lot-total errors. Calibrators are trained on CPV~15 labels and
-applied without retraining; CPV~03 is held out. The best F1 in each category is in bold (ties included).}
+recall for moderate, strong, unit-scale and lot-total errors. Ranking models are trained on CPV~15 labels
+and applied without retraining; CPV~03 is held out. The Isolation Forest is given a fixed budget of 6.5\%. The best F1 in each category is in bold (ties included).}
 \label{tab:synthetic}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -775,27 +937,23 @@ applied without retraining; CPV~03 is held out. The best F1 in each category is 
 \toprule
  & Method & F1 & AP & Flagged & R mod. & R strong & R unit & R lot \\
 \midrule
-\multirow{9}{*}{CPV 15}
- & 3$\sigma$, CPV class & \textbf{0.58} & 0.63 & 1.7\% & 0.01 & 0.18 & 0.92 & 0.70 \\
- & Isolation Forest in groups & 0.51 & 0.42 & 6.1\% & 0.50 & 0.80 & 0.90 & 0.87 \\
+\multirow{7}{*}{CPV 15}
+ & 3$\sigma$, CPV class & 0.58 & 0.63 & 1.7\% & 0.01 & 0.18 & 0.92 & 0.70 \\
+ & Isolation Forest in groups & 0.49 & 0.42 & 6.5\% & 0.51 & 0.81 & 0.90 & 0.88 \\
  & v1 & 0.52 & 0.62 & 6.1\% & 0.48 & 0.80 & 0.95 & 0.92 \\
- & v2 screening & 0.55 & 0.62 & 5.4\% & 0.49 & 0.79 & 0.90 & 0.91 \\
- & v2, calibrator on sighted labels & 0.45 & 0.46 & 6.5\% & 0.49 & 0.74 & 0.80 & 0.85 \\
- & v2, monotone calibrator on blind labels & 0.57 & 0.49 & 3.6\% & 0.33 & 0.68 & 0.74 & 0.80 \\
- & hybrid, same calibrator & \textbf{0.58} & 0.55 & 4.4\% & 0.38 & 0.74 & 0.89 & 0.89 \\
- & v2, monotone calibrator on blind + human labels & 0.40 & 0.43 & 8.7\% & 0.54 & 0.81 & 0.86 & 0.90 \\
- & hybrid, same calibrator & 0.40 & 0.53 & 9.1\% & 0.56 & 0.84 & 0.91 & 0.93 \\
+ & CAPS screening & 0.55 & 0.62 & 5.4\% & 0.49 & 0.79 & 0.90 & 0.91 \\
+ & \textbf{CAPS} (ranking model, 2{,}122 labels) & \textbf{0.59} & 0.57 & 3.9\% & 0.26 & 0.70 & 0.86 & 0.88 \\
+ & hybrid, same model & 0.58 & 0.58 & 4.5\% & 0.34 & 0.74 & 0.89 & 0.89 \\
+ & CAPS, ranking model on first 400 labels & 0.57 & 0.51 & 3.6\% & 0.30 & 0.65 & 0.79 & 0.78 \\
 \midrule
-\multirow{9}{*}{CPV 03}
+\multirow{7}{*}{CPV 03}
  & 3$\sigma$, CPV class & 0.61 & 0.65 & 1.5\% & 0.01 & 0.05 & 0.97 & 0.83 \\
- & Isolation Forest in groups & 0.56 & 0.50 & 5.4\% & 0.53 & 0.77 & 0.93 & 0.91 \\
+ & Isolation Forest in groups & 0.54 & 0.50 & 5.7\% & 0.55 & 0.78 & 0.93 & 0.91 \\
  & v1 & 0.61 & 0.67 & 4.7\% & 0.43 & 0.80 & 0.99 & 0.95 \\
- & v2 screening & 0.61 & 0.68 & 4.4\% & 0.43 & 0.77 & 0.94 & 0.92 \\
- & v2, calibrator on sighted labels & 0.50 & 0.59 & 5.7\% & 0.47 & 0.76 & 0.83 & 0.89 \\
- & v2, monotone calibrator on blind labels & \textbf{0.66} & 0.63 & 3.1\% & 0.34 & 0.67 & 0.83 & 0.85 \\
- & hybrid, same calibrator & \textbf{0.66} & 0.65 & 3.7\% & 0.39 & 0.74 & 0.93 & 0.92 \\
- & v2, monotone calibrator on blind + human labels & 0.47 & 0.57 & 6.5\% & 0.49 & 0.76 & 0.87 & 0.90 \\
- & hybrid, same calibrator & 0.48 & 0.63 & 7.0\% & 0.53 & 0.81 & 0.94 & 0.94 \\
+ & CAPS screening & 0.61 & 0.68 & 4.4\% & 0.43 & 0.77 & 0.94 & 0.92 \\
+ & \textbf{CAPS} (ranking model, 2{,}122 labels) & 0.64 & 0.69 & 3.6\% & 0.35 & 0.72 & 0.88 & 0.92 \\
+ & hybrid, same model & 0.63 & 0.69 & 4.0\% & 0.38 & 0.74 & 0.92 & 0.93 \\
+ & CAPS, ranking model on first 400 labels & \textbf{0.68} & 0.65 & 3.1\% & 0.33 & 0.70 & 0.88 & 0.85 \\
 \bottomrule
 \end{tabular}
 % --- end table synthetic ---
@@ -805,38 +963,82 @@ applied without retraining; CPV~03 is held out. The best F1 in each category is 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.85\textwidth]{fig_synthetic_recall}
-\caption{Recall by injected error type (mean of three seeds). The blind-label calibrator misses part of
-the unit-scale errors; forcing extremes to be flagged (hybrid) restores it.}
+\caption{Recall by injected error type (mean of three seeds). Forcing extremes to be flagged (hybrid)
+raises the recall of unit-scale errors of the ranking model.}
 \label{fig:synthetic}
 \end{figure*}
 
-Table~\ref{tab:synthetic} and Fig.~\ref{fig:synthetic} report the injected-error benchmark. Unit-scale errors and lot totals are
-found by all pipeline variants and by simple rules; moderate deviations ($\times2$, $\times3$, $\times0.4$, $\times0.5$) are found by none
-reliably. The calibrator trained on the sighted labels lowers F1 below the screening stage in both
-categories. The monotone calibrator trained on blind labels is the most conservative (3--4\% of items
-flagged); in the held-out CPV~03 it has the highest F1 (0.66 vs.\ 0.61 for screening), but this advantage
-comes from flagging fewer items, which the benchmark rewards, and its AP (0.63) is below that of the
-screening stage (0.68) and of the 3$\sigma$ rule (0.65). It thus remains usable in a category it was not
-trained on, but ranks injected errors worse than screening; it also misses a quarter of unit-scale errors
-in CPV~15. The hybrid recovers them (recall 0.74 $\to$ 0.89 in CPV~15, 0.83 $\to$ 0.93 in CPV~03) at
-unchanged F1. On injected errors the hybrid is therefore preferable, whereas on annotated relevance
-(Table~\ref{tab:labels}) the pure calibrator ranks better --- the two evaluations measure different jobs, a
-point we return to in the Discussion. The AP of all ranking-model variants is below that of the screening
-stage on injected errors, because the calibrator ranks injected moderate deviations lower than the
-annotator-relevant cases it was trained on.
+Table~\ref{tab:synthetic} and Fig.~\ref{fig:synthetic} report the injected-error benchmark. Unit-scale
+errors and lot totals are found by all pipeline variants and by simple rules (recall 0.86--0.99);
+moderate deviations ($\times2$, $\times3$, $\times0.4$, $\times0.5$) are found by none reliably, and the
+3$\sigma$ rule misses almost all moderate and most strong deviations. CAPS with the ranking model has the
+best F1 in CPV~15 (0.59) and, applied without retraining, the best AP in the held-out CPV~03 (0.69), while
+flagging fewer items (3.6--3.9\%) than screening alone. The ranking model ranks moderate deviations lower
+than screening does, because annotators confirm few of them; the hybrid, which flags every extreme
+regardless of the score, raises recall of unit-scale errors to 0.89--0.92 at the same F1. The system
+therefore reports extremes as a separate \emph{likely data error} signal (Section~\ref{sec:design}).
+
+\subsection{A held-out category and time}\label{sec:res-transfer}
+
+\begin{table}[t]
+\centering
+\caption{Annotated relevance in the held-out CPV~03 (197 labelled items, 41 confirmed; Horvitz--Thompson
+weights). The ranking model is trained on CPV~15 and applied without retraining.}
+\label{tab:transfer}
+\footnotesize
+\begin{tabular}{@{}p{0.66\columnwidth}cc@{}}
+\toprule
+Method & F1 & AP \\
+\midrule
+3$\sigma$, CPV class $\times$ unit & .327 & .475 \\
+v1 (screening only) & .442 & .381 \\
+CAPS screening & .421 & .377 \\
+CAPS with the CPV~15 ranking model & .313 & .353 \\
+\quad hybrid & .337 & .370 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In CPV~03 the three isolated annotators agree with each other at $\kappa=0.85$--0.92 and their majority
+confirms 41 of the 200 items. Without labels of this category, no method stands out
+(Table~\ref{tab:transfer}): AP ranges from 0.35 to 0.48 with overlapping intervals (difference of the ranking
+model to CAPS screening $-0.02$, $[-0.17, 0.12]$). Agricultural products include seeds, plants and live
+animals, whose relevant deviations differ from those of food; the ranking model is therefore trained per
+category, while the screening stage applies unchanged.
+
+Over time the ranking model is stable (Table~\ref{tab:temporal}). Split at the median publication date
+(17~September 2026), with about 1{,}000 annotated items and 140--170 confirmed anomalies per half, the model
+trained on one half reaches AP 0.65 and 0.58 on the other, against 0.45--0.47 for CAPS screening,
+0.44--0.45 for the 3$\sigma$ rule and 0.34--0.35 for v1, in both directions.
+
+\begin{table}[t]
+\centering
+\caption{Temporal split of the 2{,}122 annotated CPV~15 items at the median publication date
+(17 September 2026): AP on the held-out half.}
+\label{tab:temporal}
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Train $\to$ test & CAPS & CAPS scr. & v1 & 3$\sigma$ \\
+\midrule
+early $\to$ late & .648 & .451 & .351 & .437 \\
+late $\to$ early & .580 & .468 & .342 & .449 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{Explanations}\label{sec:res-explain}
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{fig_importance}
-\caption{Global feature importance of the default calibrator: mean absolute Shapley value over 120
+\caption{Global feature importance of the deployed ranking model: mean absolute Shapley value over 120
 flagged items, in risk points (features with less than 0.1 point omitted).}
 \label{fig:importance}
 \end{figure}
 
-We explained 120 randomly chosen flagged items of the reference selection (292 flagged by the default
-monotone calibrator) against 100 background items (unflagged items with a risk $100\,\pi$ below 30) and
+We explained 120 randomly chosen flagged items of the reference selection (310 flagged by the deployed
+ranking model) against 100 background items (unflagged items with $\pi<\tau/2$, as in the system) and
 compared the system's estimator (24 permutations) with a reference estimate from 2{,}000 permutations
 (Table~\ref{tab:explain}). The error is averaged over all 19 features, several of which have near-zero
 attributions, and the additivity gap is reported for the reference estimate.
@@ -849,74 +1051,97 @@ the 0--100 scale).}
 \footnotesize
 \begin{tabular}{@{}p{0.66\columnwidth}r@{}}
 \toprule
-Mean absolute error vs.\ 2{,}000-permutation reference & 0.98 \\
-Top-3 features shared with the reference & 85.0\% \\
-Spearman correlation of $|\phi|$ with the reference & 0.95 \\
-Top-3 features shared between seeds & 79.5\% \\
-Median additivity gap of the reference, $|\sum_j\phi_j-(f(x)-\mathbb{E}_b f(b))|$ & 0.02 \\
-Time per item, ms & 32 \\
+Mean absolute error vs.\ 2{,}000-permutation reference & 0.79 \\
+Top-3 features shared with the reference & 90.5\% \\
+Spearman correlation of $|\phi|$ with the reference & 0.93 \\
+Top-3 features shared between seeds & 86.9\% \\
+Median additivity gap of the reference, $|\sum_j\phi_j-(f(x)-\mathbb{E}_b f(b))|$ & 0.07 \\
+Time per item, ms & 27 \\
 \midrule
-Risk drop, top-1 / 2 / 3 features replaced by background & 87.9 / 89.7 / 91.1 \\
-Risk drop, 1 / 2 / 3 random features replaced & 9.7 / 13.0 / 17.1 \\
+Interventional TreeSHAP: time per item, ms & 7.5 \\
+MAE of 24 / 2{,}000 permutations vs.\ TreeSHAP & 1.36 / 0.98 \\
+Top-1 / top-3 features shared, 24 permutations vs.\ TreeSHAP & 94.4\% / 88.8\% \\
+\midrule
+Risk drop, top-1 / 2 / 3 features replaced by background & 58.0 / 79.8 / 82.5 \\
+Risk drop, 1 / 2 / 3 random features replaced & 7.1 / 10.6 / 13.6 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The error of the 24-permutation estimate is about one risk point on a 0--100 scale and the attribution
-magnitudes correlate strongly with the reference ($\rho=0.95$). The three features shown first agree with
-the reference in 85\% and across seeds in 80\% of cases; disagreements concern the second and third
-features, which often have similar small contributions --- the first-ranked feature is stable. The
-explanations are faithful in the deletion sense: replacing the most important feature by background
-values lowers the risk by 88 points on average, against 10 points for a random feature; because a single
-feature dominates, this test mainly confirms that the explanation identifies it. Globally (Fig.~\ref{fig:importance}, mean
-$|\phi|$), the strength of the deviation from the group median dominates (69 points), followed by the
-textual distance of the description to its group (9), the log price ratio (7) and the direction of the
-deviation (4); quantity, group size, spread and unit type contribute 2--3 points each. The textual
-distance raises the risk on average (+8 points; it lowers it for only 8\% of flagged items): an item whose
-description differs from the rest of its group is more often confirmed, typically because it is a
-different good priced as if it were comparable, or a mis-coded item.
+The error of the 24-permutation estimate is below one risk point on a 0--100 scale and the attribution
+magnitudes correlate strongly with the reference ($\rho=0.93$). The three features shown first agree with
+the reference in 91\% and across seeds in 87\% of cases; disagreements concern the second and third
+features, which often have similar small contributions. Because the ranking model is a tree ensemble,
+exact interventional Shapley values with respect to the same background can be computed by
+TreeSHAP~\cite{lundberg2020trees}, about four times faster than our estimator. The 24-permutation estimate
+differs from them by 1.4 points on average (1.0 for 2{,}000 permutations, a gap due to how the
+implementations sample the background) and identifies the same top feature for 94\% of the items. For a
+deployed tree model TreeSHAP is the natural choice; the permutation estimator is model-agnostic. Replacing
+the most important feature by background values lowers the risk by 58 points on average and the top three by
+83, against 7 and 14 for random features. Globally (Fig.~\ref{fig:importance}, mean $|\phi|$), the strength
+of the deviation from the group median dominates (49 points), followed by the log price ratio (20), the
+price spread in the group (7), the textual distance of the description to its group (5) and the group size
+(4); the extreme indicator and quantity contribute about 3 points each. The textual distance raises the risk
+on average (+3.5 points; it lowers it for 14\% of flagged items): an item whose description differs from the
+rest of its group is more often confirmed, typically because it is a different good priced as if it were
+comparable, or a mis-coded item.
 
 %==============================================================================
 \section{Discussion}
 
-\paragraph{Two signals, not one} The experiments separate two jobs that a single anomaly score
-conflates. Gross data errors --- unit-scale confusions and lot totals entered as unit prices --- are found
-by the screening stage alone, without labels, in both categories (recall 0.90--0.99). Deciding which of
-the many deviations deserve an auditor's time is where the learned ranking adds value (AP 0.49 $\to$
-0.81 on annotated relevance), and that value is defined by the annotation it learns from. Merging the two
-into one decision trades one against the other: the hybrid restores recall of unit-scale errors but
-lowers AP on annotated relevance from 0.81 to 0.61 (0.82 vs.\ 0.74 without the two items discussed in
-Section~\ref{sec:results}). The system therefore presents two signals rather than a single
-score: a learned \emph{risk} and a \emph{likely data error} indicator, raised for every extreme of the
-screening stage regardless of the calibrator. The review queue contains the union of both, can be filtered
-by either, and the item card explains a likely data error with what to check (unit of measure, pack size,
-lot total entered as a unit price). In a selection of three CPV classes (1553 butter, 1551 milk, 1542 refined oils; 2{,}318 analysed
-items), 49 items have high risk and 42 are likely data errors; 15 of the latter would not have reached the
-queue through the calibrator alone.
+We return to the design principles of Section~\ref{sec:design} and state, for each, what the evaluation
+supports.
 
-\paragraph{Labels are part of the model} Three annotation variants of the same 400 items --- sighted,
-blind, and blind with human corrections --- lead to different calibrators. The model trained on sighted
-labels flags more items and ranks injected errors no better than the blind-label model; the human corrections,
-made by a non-expert who followed reference prices literally, made the calibrator flag more than twice as
-many items (8.7\% vs.\ 3.6\% of CPV~15 items in the synthetic benchmark), partly because cross-validation
-selected a lower threshold for it (0.30 vs.\ 0.675). For an audit organisation this means that the annotation protocol, the information shown to
-annotators and the composition of the reviewer pool are design decisions of the detector, and that
-verdicts collected in production should be audited before they are used for retraining.
+\paragraph{P1: Make records comparable before scoring them} Every evaluation supports this principle:
+the semantic split nearly doubles the share of comparable pairs within groups, pack-size normalisation
+raises AP from 0.34 to 0.45, and removing the CPV grouping or the semantic split lowers AP of the screening
+stage from 0.46 to 0.24 and 0.33. The layer needs no labels and transfers by construction. Comparability
+matters for human reviewers as well, and structured product attributes, where a procurement system records
+them, would extend the layer further.
 
-\paragraph{Grouping first, then learning} In all three label variants, removing CPV grouping or the
-semantic split lowers AP of the screening stage by 0.11--0.19, and generic unsupervised detectors do not
-outperform robust rules within well-formed groups. Grouping is necessary but simple: a class-level
-3$\sigma$ rule comes within 0.04 AP of the full screening stage. The large gain comes from learning which
-deviations matter, which in turn depends on comparable groups to compute its features.
+\paragraph{P2: Two signals, not one} Gross data errors are found by the screening stage alone, without
+labels, in both categories (recall 0.90--0.94); deciding which of the many deviations deserve an auditor's
+time is where the learned ranking adds value. Merging the two into one decision trades one against the
+other (the hybrid restores recall of unit-scale errors but lowers AP on annotated relevance), so the system
+presents two signals: a \emph{risk} and a \emph{likely data error} indicator raised for every extreme
+regardless of the ranking model, with the review queue containing their union and the item card stating
+what to check (unit of measure, pack size, lot total). In a selection of three CPV classes (1553 butter, 1551 milk, 1542 refined oils; 2{,}318 analysed
+items), 59 items have high risk and 42 are likely data errors; 16 of the latter would not have reached the
+queue through the ranking model alone.
 
-\paragraph{Operating point} On the reference selection the ranking model flags 1.9\% of the analysed items
-(292 of 15{,}034), the v2 screening stage 3.6\% and v1 4.1\%; a queue of about 300 items for 15 thousand
-analysed items; the data-error indicator adds the extremes that the calibrator ranks low (15 of 64 queued
-items in the selection discussed above). Because the ranking quality of the
-learned model is high at the top of the list (Fig.~\ref{fig:pr}), an audit unit with limited capacity
-can work through the queue from the top and stop when its budget is spent; the threshold matters less than
-the ordering. The threshold can be adjusted by analysts within bounds; we report F1 at the threshold chosen
-by cross-validation only to compare methods.
+\paragraph{P3: Labels are part of the model} A learned ranking reproduces the relevance standard of its
+annotators, so the labels are a component of the detector. Their quantity matters: trained on the first 400
+annotated items, the ranking model reached AP 0.62 or 0.81 depending on which of two closely agreeing label
+sets was used; trained on 2{,}122 items with 313 confirmed anomalies, its gain over screening is
+significant and stable across time. Their scope matters too: in the held-out category, where it saw no
+labels, the model does not outperform the screening stage, and the human check shows that a reviewer who
+reads reference prices literally applies a different standard. For an audit organisation this has three
+consequences. The annotation protocol, the information shown to annotators and the composition of the
+reviewer pool are design decisions of the detector and should be versioned and reviewed like code.
+Verdicts collected in production, where reviewers see the system's output and may defer to
+it~\cite{parasuraman2010complacency}, should be audited before they are used for retraining; the system
+retrains offline for this reason. And the ranking model should be trained per category on the
+organisation's own verdicts; for a category without labels, the screening stage with the data-error signal
+is the default, and the ranking model is an option that the analyst can switch on.
+
+\paragraph{P4: Explain in the auditor's terms} The explanations are accurate (within about one risk point
+of the reference, the same top feature as exact TreeSHAP for 94\% of items), stable and faithful in the
+deletion sense, and they are dominated by features an auditor understands: the size of the deviation, the
+price ratio, the spread of prices in the group and the difference of the description from the rest of the
+group. Whether they help auditors to
+decide better, or only make them trust the system more~\cite{bauer2023explained}, requires a user study.
+
+\paragraph{Operating point} An audit unit works through the queue from the top and stops when its
+budget is spent, so the ordering matters more than the threshold. With CAPS, the first 100 alerts in the
+reference selection contain about 98 confirmed anomalies and the first 200 about 174, against 65 and 115
+for the 3$\sigma$ rule (Table~\ref{tab:budget}); a unit that reviews 200 items therefore spends about one
+review in eight on an item that is not anomalous, instead of about one in two.
+
+\paragraph{What generalises} Beyond Prozorro, the design principles apply to any setting where item-level
+prices are screened for review: public contracts in other e-procurement systems that publish items under
+the Open Contracting Data Standard~\cite{ocds}, purchasing in large organisations, or price checks of
+medical supplies. The comparability layer and the screening stage transfer without labels; the ranking model
+transfers with a labelled sample of the target category, collected with the protocol described here.
 
 \subsection{Threats to validity}
 
@@ -926,63 +1151,64 @@ a violation, and the protocol's guide values ($2\times$, $0.4\times$) are a conv
 shows that a different reviewer applies the protocol differently when reference prices are not comparable.
 The synthetic benchmark measures detection of known error types, not their relevance.
 
-\paragraph{Internal validity} Both annotation rounds were produced by the same language-model family; the
-agreement between them is therefore an upper bound on the agreement of independent annotators. The blind
-round removed the model's decision from the cards, but the neutral reference prices are themselves a form
-of guidance. The same model family also assisted in designing and implementing the detector and the
-experiment code, so the labels and the method may share blind spots. The strata were defined by the v1
-decision; Horvitz--Thompson weighting keeps the estimates unbiased, but the recall estimate rests on few
-confirmed items in the large \emph{normal} stratum (one in the blind round, weight 60). The ranking model's
-threshold is chosen on few positives, and the bootstrap does not include refitting variance. Researcher
-degrees of freedom remain: the screening thresholds were tuned on injected anomalies in CPV~15, and design
-choices of the ranking model (the monotone constraints, the per-pack feature) were informed by the same 400
-labels that nested cross-validation later evaluates; nested cross-validation does not protect against
-such choices.
+\paragraph{Internal validity} The labels come from language-model annotators of one model family; their
+agreement is therefore an upper bound on the agreement of independent annotators, and isolation removes the
+study's context but not the models' prior knowledge. The neutral reference prices on the cards are a form
+of guidance, and the cards show the procuring entity's name. The human check covers 80 items and was made
+by the first author. The strata were defined by the v1 decision and by deviation scores; Horvitz--Thompson
+weighting keeps the estimates unbiased, and recall among the unflagged items with small deviations rests on
+a sample of 500 items with one confirmed anomaly. The screening thresholds were tuned on injected anomalies
+in CPV~15.
 
 \paragraph{External validity} The data cover one procurement system, a change-feed window of two weeks
 (most items published on 10--24 September 2026) and two CPV divisions of goods with physical units; seasonal
-effects are not covered. Services, works and goods priced per set or per service unit are
-less comparable and were not evaluated. Transfer of the calibrator was tested only on injected errors in
-the second category, not on its annotated relevance.
+effects and drift over longer periods are not covered, and our temporal split only checks stability within
+the window. Services, works and goods priced per set or per service unit are less comparable and were not
+evaluated. The design requirements were derived with one audit body; we did not evaluate the system with
+auditors in their work, so its effect on audit decisions is untested.
 
-\paragraph{Responsible use} A list of suspicious prices names procuring entities. Several safeguards
-follow from the design: the system shows its reasons (the comparison group, the deviation and the feature
-contributions) rather than a bare score; a verdict requires a second auditor's approval; the data-error
-indicator is worded as a request to check the record, not as an accusation; and the interface does not
-use the term ``violation''. Results should be used to prioritise review, not to sanction.
+\paragraph{Responsible use} A list of suspicious prices names procuring entities. The system therefore
+shows its reasons rather than a bare score, requires a second auditor's approval for a verdict, words the
+data-error indicator as a request to check the record, and does not use the term ``violation''. Results should be used to prioritise review, not to sanction. The published
+annotation data contain only public Prozorro records of procuring entities (public bodies); no personal
+data of natural persons were collected, and the labels state an annotator's judgement about a price, not a
+finding about an entity.
 
 %==============================================================================
 \section{Conclusion}
-We proposed and evaluated a method for screening unit prices of individual items in public procurement,
-in which a comparability layer and robust screening find deviations, a monotone ranking model trained on
-annotated verdicts orders them by how likely an annotator is to confirm them, and gross extremes are
-reported separately as likely data errors, with per-item Shapley explanations. On Prozorro food purchases,
-the learned ranking clearly improves design-weighted average precision over statistical rules, generic
-unsupervised detectors and the screening stage on language-model labels; explanations computed with 24
-permutations are accurate and stable. Our evaluation also shows that the labels are the weakest link: a
-sighted annotation round confirmed the earlier system's flags more often than a blind round, and with the
-corrections of a human annotator the gain of the learned ranking shrinks and is no longer significant. Future work should replace language-model annotation with verdicts of
-professional auditors collected blind, extend the evaluation to more categories and periods, and study how
-auditors use the explanations in their decisions.
+We introduced comparability-aware price screening (CAPS) for unit prices of individual items in public
+procurement and implemented it in a decision support system for auditors. CAPS makes records comparable
+before scoring them, screens prices robustly within comparable groups, reports gross extremes as likely data
+errors, orders the deviations with a monotone ranking model trained on annotated verdicts and explains every
+flag with per-item Shapley values. On Prozorro food purchases, evaluated with 2{,}122 design-weighted labels,
+the comparability layer nearly doubles the share of comparable pairs within groups, the screening stage
+finds 90--94\% of injected unit-scale errors and lot totals in two categories, and CAPS ranks confirmed
+anomalies far ahead of statistical rules: 98 of the first 100 alerts are confirmed, and average precision
+rises from 0.44 for the 3$\sigma$ rule to 0.67. CAPS thus measures, item by item, the gap between what the
+state pays and what comparable purchases cost. Future work should collect verdicts of professional
+auditors, train the ranking model per category, extend the evaluation to more categories and periods, and
+study how auditors use the two signals and their explanations in their decisions.
 
 \section*{Data and code availability}
-Prozorro data are public and available through the OpenProcurement API~\cite{prozorroapi}. The
-annotation cards, all three annotation variants, the experiment code and result tables are available at
-\url{https://github.com/DmytroBabarytskyi/tendoor} (directory \texttt{research}; code under AGPL-3.0,
-annotation data under CC BY 4.0).
+Prozorro data are public and available through the OpenProcurement API~\cite{prozorroapi}. A snapshot of
+both selections (CSV), the annotation cards and batch files, all label sets (sighted, blind session,
+isolated per model and majority, human check, CPV~03, comparability tasks), the tool-call audit of the
+isolated annotators, the experiment code and result tables are available at
+\url{https://github.com/DmytroBabarytskyi/tendoor} (directory \texttt{research}; code under AGPL-3.0, data
+under CC BY 4.0). All experiments run from the snapshot without a database.
 
 \section*{Declaration on Generative AI}
-During the preparation of this work, the authors used Claude (Anthropic) in order to: annotate the
-evaluation sample as described in Section~\ref{sec:eval};
-write the experiment scripts of Section~\ref{sec:results}, the code that produces
-Figs.~\ref{fig:labels}--\ref{fig:importance} from the recorded results;
-paraphrase and format the manuscript. The research design, the detection method, the information system
-and the conclusions are the authors' own. Every reported number was checked against the
-published result files and the system's database. After using this tool, the authors reviewed and edited
-the content as needed and take full responsibility for the content of the publication.
+Language models were part of the research method: Claude models (Anthropic) produced the annotation labels
+as described in Section~\ref{sec:eval}, and the paper evaluates the consequences of this choice. In
+addition, during the preparation of this work the authors used Claude in order to write the experiment
+scripts of Section~\ref{sec:results} and the code that produces the figures from the recorded results, and
+to paraphrase and format the manuscript. The research design, the detection method, the information
+system and the conclusions are the authors' own. Every reported number was checked against the published
+result files. After using this tool, the authors reviewed and edited the content as needed and take full
+responsibility for the content of the publication.
 
 % --- bibliography (generated by bib2tex.py) ---
-\begin{thebibliography}{44}
+\begin{thebibliography}{60}
 
 \bibitem{prozorro2026q4}
 {Prozorro}, ``In {Q4} 2025, 207 thousand procurements worth {UAH} 463 billion were announced in {Prozorro},'' 2026. [Online]. Available: \url{https://prozorro.gov.ua/uk/news/u-4-kvartali-2025-roku-v-prozorro-ogolosyly-207-tys-zakupivel-na-463-mlrd-grn}. In Ukrainian. Accessed 24 November 2026.
@@ -1011,11 +1237,26 @@ M. E. K. Niessen, J. M. Paciello, and J. I. P. Fernandez, ``Anomaly detection in
 \bibitem{torresberru2021mining}
 Y. Torres-Berru and V. F. L{\'o}pez Batista, ``Data mining to identify anomalies in public procurement rating parameters,'' \emph{Electronics}, vol.~10, no.~22, Art.~no.~2873, 2021. \doi{10.3390/electronics10222873}
 
+\bibitem{velasco2021dss}
+R. B. Velasco, I. Carpanese, R. Interian, O. C. G. Paulo Neto, and C. C. Ribeiro, ``A decision support system for fraud detection in public procurement,'' \emph{International Transactions in Operational Research}, vol.~28, no.~1, pp.~27--47, 2021. \doi{10.1111/itor.12811}
+
+\bibitem{westerski2021procurement}
+A. Westerski, R. Kanagasabai, E. Shaham, A. Narayanan, J. Wong, and M. Singh, ``Explainable anomaly detection for procurement fraud identification---lessons from practical deployments,'' \emph{International Transactions in Operational Research}, vol.~28, no.~6, pp.~3276--3302, 2021. \doi{10.1111/itor.12968}
+
+\bibitem{hevner2004design}
+A. R. Hevner, S. T. March, J. Park, and S. Ram, ``Design science in information systems research,'' \emph{MIS Quarterly}, vol.~28, no.~1, pp.~75--105, 2004. \doi{10.2307/25148625}
+
+\bibitem{peffers2007dsrm}
+K. Peffers, T. Tuunanen, M. A. Rothenberger, and S. Chatterjee, ``A design science research methodology for information systems research,'' \emph{Journal of Management Information Systems}, vol.~24, no.~3, pp.~45--77, 2007. \doi{10.2753/MIS0742-1222240302}
+
 \bibitem{decarolis2022redflags}
 F. Decarolis and C. Giorgiantonio, ``Corruption red flags in public procurement: New evidence from {I}talian calls for tenders,'' \emph{EPJ Data Science}, vol.~11, Art.~no.~16, 2022. \doi{10.1140/epjds/s13688-022-00325-x}
 
 \bibitem{tiu2018dozorro}
 {Transparency International Ukraine}, ``{DOZORRO} artificial intelligence to find violations in {ProZorro}: How it works,'' 2018. [Online]. Available: \url{https://ti-ukraine.org/en/news/dozorro-artificial-intelligence-to-find-violations-in-prozorro-how-it-works/}. Accessed 24 November 2026.
+
+\bibitem{decarolis2026economics}
+F. Decarolis and S. Srhoj, ``The economics of public procurement,'' \emph{Journal of Economic Surveys}, 2026. \doi{10.1111/joes.70194}
 
 \bibitem{bandiera2009waste}
 O. Bandiera, A. Prat, and T. Valletti, ``Active and passive waste in government spending: Evidence from a policy experiment,'' \emph{American Economic Review}, vol.~99, no.~4, pp.~1278--1308, 2009. \doi{10.1257/aer.99.4.1278}
@@ -1028,6 +1269,9 @@ K. Rabuzin and N. Modru{\v s}an, ``Prediction of public procurement corruption i
 
 \bibitem{herreros2025purchase}
 A. Herreros-Mart{\'i}nez, R. Magdalena-Benedicto, J. Vila-Franc{\'e}s, and A. J. Serrano-L{\'o}pez, ``Applied machine learning to anomaly detection in enterprise purchase processes: A hybrid approach using clustering and isolation forest,'' \emph{Information}, vol.~16, no.~3, Art.~no.~177, 2025. \doi{10.3390/info16030177}
+
+\bibitem{ngai2011fraud}
+E. W. T. Ngai, Y. Hu, Y. H. Wong, Y. Chen, and X. Sun, ``The application of data mining techniques in financial fraud detection: A classification framework and an academic review of literature,'' \emph{Decision Support Systems}, vol.~50, no.~3, pp.~559--569, 2011. \doi{10.1016/j.dss.2010.08.006}
 
 \bibitem{tukey1977eda}
 J. W. Tukey, \emph{Exploratory Data Analysis}. Reading, MA: Addison-Wesley, 1977.
@@ -1050,6 +1294,15 @@ Z. Li, Y. Zhao, X. Hu, N. Botta, C. Ionescu, and G. H. Chen, ``{ECOD}: Unsupervi
 \bibitem{chandola2009survey}
 V. Chandola, A. Banerjee, and V. Kumar, ``Anomaly detection: A survey,'' \emph{ACM Computing Surveys}, vol.~41, no.~3, Art.~no.~15, 2009. \doi{10.1145/1541880.1541882}
 
+\bibitem{das2016feedback}
+S. Das, W.-K. Wong, T. G. Dietterich, A. Fern, and A. Emmott, ``Incorporating expert feedback into active anomaly discovery,'' in \emph{2016 IEEE 16th International Conference on Data Mining (ICDM)}, pp.~853--858, 2016. \doi{10.1109/ICDM.2016.0102}
+
+\bibitem{siddiqui2018feedback}
+M. A. Siddiqui, A. Fern, T. G. Dietterich, R. Wright, A. Theriault, and D. W. Archer, ``Feedback-guided anomaly discovery via online optimization,'' in \emph{Proceedings of the 24th ACM SIGKDD International Conference on Knowledge Discovery \& Data Mining}, pp.~2200--2209, 2018. \doi{10.1145/3219819.3220083}
+
+\bibitem{pang2019devnet}
+G. Pang, C. Shen, and A. van den Hengel, ``Deep anomaly detection with deviation networks,'' in \emph{Proceedings of the 25th ACM SIGKDD International Conference on Knowledge Discovery \& Data Mining}, pp.~353--362, 2019. \doi{10.1145/3292500.3330871}
+
 \bibitem{shapley1953value}
 L. S. Shapley, ``A value for $n$-person games,'' in \emph{Contributions to the Theory of Games, Vol. II}, pp.~307--317, 1953.
 
@@ -1062,8 +1315,20 @@ S. M. Lundberg and S.-I. Lee, ``A unified approach to interpreting model predict
 \bibitem{lundberg2020trees}
 S. M. Lundberg et al., ``From local explanations to global understanding with explainable {AI} for trees,'' \emph{Nature Machine Intelligence}, vol.~2, no.~1, pp.~56--67, 2020. \doi{10.1038/s42256-019-0138-9}
 
+\bibitem{bauer2023explained}
+K. Bauer, M. von Zahn, and O. Hinz, ``Expl({AI})ned: The impact of explainable artificial intelligence on users' information processing,'' \emph{Information Systems Research}, vol.~34, no.~4, pp.~1582--1602, 2023. \doi{10.1287/isre.2023.1199}
+
+\bibitem{coussement2024xai}
+K. Coussement, M. Z. Abedin, M. Kraus, S. Maldonado, and K. Topuz, ``Explainable {AI} for enhanced decision-making,'' \emph{Decision Support Systems}, vol.~184, Art.~no.~114276, 2024. \doi{10.1016/j.dss.2024.114276}
+
+\bibitem{parasuraman2010complacency}
+R. Parasuraman and D. H. Manzey, ``Complacency and bias in human use of automation: An attentional integration,'' \emph{Human Factors}, vol.~52, no.~3, pp.~381--410, 2010. \doi{10.1177/0018720810376055}
+
 \bibitem{gilardi2023chatgpt}
 F. Gilardi, M. Alizadeh, and M. Kubli, ``{ChatGPT} outperforms crowd workers for text-annotation tasks,'' \emph{Proceedings of the National Academy of Sciences}, vol.~120, no.~30, Art.~no.~e2305016120, 2023. \doi{10.1073/pnas.2305016120}
+
+\bibitem{pangakis2023validation}
+N. Pangakis, S. Wolken, and N. Fasching, ``Automated annotation with generative {AI} requires validation,'' 2023. [Online]. Available: \url{https://arxiv.org/abs/2306.00176}. arXiv preprint 2306.00176.
 
 \bibitem{tversky1974judgment}
 A. Tversky and D. Kahneman, ``Judgment under uncertainty: Heuristics and biases,'' \emph{Science}, vol.~185, no.~4157, pp.~1124--1131, 1974. \doi{10.1126/science.185.4157.1124}
@@ -1113,8 +1378,17 @@ D. G. Horvitz and D. J. Thompson, ``A generalization of sampling without replace
 \bibitem{efron1993bootstrap}
 B. Efron and R. J. Tibshirani, \emph{An Introduction to the Bootstrap}. New York: Chapman \& Hall, 1993.
 
+\bibitem{sarndal1992model}
+C.-E. S{\"a}rndal, B. Swensson, and J. Wretman, \emph{Model Assisted Survey Sampling}. New York: Springer, 1992.
+
+\bibitem{holm1979simple}
+S. Holm, ``A simple sequentially rejective multiple test procedure,'' \emph{Scandinavian Journal of Statistics}, vol.~6, no.~2, pp.~65--70, 1979.
+
 \bibitem{cohen1960kappa}
 J. Cohen, ``A coefficient of agreement for nominal scales,'' \emph{Educational and Psychological Measurement}, vol.~20, no.~1, pp.~37--46, 1960. \doi{10.1177/001316446002000104}
+
+\bibitem{byrt1993bias}
+T. Byrt, J. Bishop, and J. B. Carlin, ``Bias, prevalence and kappa,'' \emph{Journal of Clinical Epidemiology}, vol.~46, no.~5, pp.~423--429, 1993. \doi{10.1016/0895-4356(93)90018-V}
 
 \end{thebibliography}
 % --- end bibliography ---

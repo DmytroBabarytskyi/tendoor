@@ -1,0 +1,7 @@
+a,b,kappa,n,raw_agreement
+opus,sonnet,0.791,1641,0.946
+opus,haiku,0.640,1578,0.894
+opus,consensus,0.876,1643,0.968
+sonnet,haiku,0.688,1578,0.909
+sonnet,consensus,0.927,1644,0.981
+haiku,consensus,0.761,1583,0.929

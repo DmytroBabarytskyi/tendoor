@@ -1,0 +1,22 @@
+a,b,kappa,n,raw_agreement
+opus,sonnet,0.840,383,0.961
+opus,haiku,0.779,370,0.941
+opus,consensus,0.936,383,0.984
+opus,blind (session),0.902,384,0.977
+opus,sighted (session),0.811,374,0.949
+opus,human (80),0.575,76,0.789
+sonnet,haiku,0.770,370,0.938
+sonnet,consensus,0.926,383,0.982
+sonnet,blind (session),0.873,387,0.969
+sonnet,sighted (session),0.791,376,0.944
+sonnet,human (80),0.609,77,0.805
+haiku,consensus,0.843,372,0.957
+haiku,blind (session),0.752,371,0.935
+haiku,sighted (session),0.704,360,0.914
+haiku,human (80),0.782,74,0.892
+consensus,blind (session),0.891,384,0.974
+consensus,sighted (session),0.830,372,0.954
+consensus,human (80),0.622,75,0.813
+blind (session),sighted (session),0.820,376,0.952
+blind (session),human (80),0.641,78,0.821
+sighted (session),human (80),0.647,74,0.824

@@ -1,0 +1,7 @@
+labels,split,cut,n_train,pos_train,n_test,pos_test,ranking model AP,ranking model F1,CAPS screening AP,CAPS screening F1,v1 AP,v1 F1,3σ AP,3σ F1
+large,"train early, test late",2026-09-17,992,163,1017,145,0.6482,0.593,0.4506,0.4778,0.3506,0.4019,0.4367,0.3575
+large,"train late, test early",2026-09-17,986,142,1018,168,0.5795,0.5429,0.4683,0.483,0.3423,0.4283,0.4492,0.3915
+isolated,"train early, test late",2026-09-17,188,31,192,26,0.4535,0.4336,0.6041,0.6235,0.4111,0.4352,0.3724,0.3371
+isolated,"train late, test early",2026-09-17,184,26,193,31,0.6466,0.4701,0.6055,0.5308,0.6,0.5657,0.6139,0.6264
+blind,"train early, test late",2026-09-17,191,30,195,24,0.5784,0.6828,0.6662,0.6493,0.4589,0.462,0.5255,0.4308
+blind,"train late, test early",2026-09-17,187,24,196,30,0.7039,0.5283,0.5189,0.6313,0.5346,0.4809,0.5162,0.4747

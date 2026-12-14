@@ -1,0 +1,4 @@
+,comparable_opus,not_comparable_opus,comparable_sonnet,not_comparable_sonnet,raw_agreement
+CPV class x unit,0.38,0.35,0.39,0.34,0.88
+v2 groups,0.63,0.07,0.61,0.07,0.86
+v2 without semantic split,0.38,0.29,0.33,0.3,0.82

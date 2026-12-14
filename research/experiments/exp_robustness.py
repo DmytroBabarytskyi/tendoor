@@ -66,8 +66,9 @@ def main() -> None:
     rest = t.drop(neg_ext.index)
     print(f"normal-stratum extremes labelled negative: {list(neg_ext['item_id'])}; "
           f"AP without them: calibrator {ap(rest, 'calibrator'):.3f}, hybrid {ap(rest, 'hybrid'):.3f}")
-    if KIND != "blind":
+    if KIND not in ("blind", "isolated", "large"):
         return
+    sfx = "" if KIND == "blind" else f"_{KIND}"
 
     # reliability of the calibrated scores (nested-CV out-of-fold)
     p, y, w = t["calibrator"].to_numpy(), t["y"].to_numpy(), t["weight"].to_numpy()
@@ -82,7 +83,9 @@ def main() -> None:
     brier = np.average((p - y) ** 2, weights=w)
     print(rel.round(3).to_string(index=False))
     print(f"weighted Brier score {brier:.4f}; weighted base rate {np.average(y, weights=w):.4f}")
-    rel.round(4).to_csv(RES / "reliability.csv", index=False)
+    rel.round(4).to_csv(RES / f"reliability{sfx}.csv", index=False)
+    pd.Series({"weighted_brier": brier, "weighted_brier_base_rate": np.average((np.average(y, weights=w) - y) ** 2, weights=w),
+               "weighted_base_rate": np.average(y, weights=w)}).round(5).to_csv(RES / f"brier{sfx}.csv", header=["value"])
 
 
 if __name__ == "__main__":
