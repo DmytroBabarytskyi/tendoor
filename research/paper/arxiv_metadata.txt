@@ -26,10 +26,7 @@ See _abstract.txt (1642 characters, limit 1920). Paste it as one paragraph.
 
 COMMENTS
 --------
-Code, annotation data and experiment scripts: https://github.com/DmytroBabarytskyi/tendoor (directory research)
-
-  Version 2: new title; method named CAPS; labels extended from 400 to 2,122 items;
-  comparability layer evaluated directly; held-out category and temporal split added.
+16 pages, 9 figures, 10 tables. Version 2: new title; method named CAPS; labels extended from 400 to 2,122 items; comparability layer evaluated directly; held-out category and temporal split added. Data and code: https://doi.org/10.5281/zenodo.25543604
 
 
 CATEGORIES
