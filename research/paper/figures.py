@@ -257,7 +257,7 @@ def fig_pr_curves() -> None:
     curves = [("sigma3", "3σ, CPV class", "#8c8c8c", "--"), ("iforest_groups", "Isolation Forest in groups", "#d98c4a", "--"),
               ("v1", "v1 screening", "#b0b0b0", "-"), ("screening_v2", "CAPS screening", "#5aa469", "-"),
               ("calibrator", "CAPS + ranking model (nested CV)", "#3b6ea5", "-")]
-    fig, ax = plt.subplots(figsize=(3.5, 2.8))
+    fig, ax = plt.subplots(figsize=(3.5, 3.1))
     for col, label, color, ls in curves:
         s = t[col].fillna(-1e9).to_numpy()
         order = np.argsort(-s, kind="stable")
@@ -269,7 +269,9 @@ def fig_pr_curves() -> None:
     ax.set_ylabel("Precision (weighted)")
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1.02)
-    legend(ax, loc="lower left", fontsize=6.5)
+    # легенда під графіком: усередині вона закривала криві
+    ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.17), ncol=2, fontsize=6.5, frameon=False,
+              handlelength=1.8, columnspacing=1.2, labelspacing=0.35)
     save(fig, "fig_pr")
 
 
@@ -289,13 +291,14 @@ def fig_reliability() -> None:
     ax.plot([0, 1], [0, 1], ":", color="#8c8c8c", linewidth=1)
     ax.plot(t["mean_score"], t["observed_rate"], "o-", color="#3b6ea5")
     for _, r in t.iterrows():
-        # підписи над точками, щоб не налазили на осі й поділки
+        # пологі точки підписані знизу, круті — ліворуч угорі, щоб підпис не перетинав лінію
+        low = r["mean_score"] < 0.5
         ax.annotate(f"n={int(r['n'])}", (r["mean_score"], r["observed_rate"]), textcoords="offset points",
-                    xytext=(0, 6), ha="center", fontsize=6.5)
+                    xytext=(0, -11) if low else (-5, 3), ha="center" if low else "right", fontsize=6.5)
     ax.set_xlabel("Mean score in bin")
     ax.set_ylabel("Observed confirmation rate")
-    ax.set_xlim(-0.05, 1.05)
-    ax.set_ylim(-0.05, 1.1)
+    ax.set_xlim(-0.1, 1.05)
+    ax.set_ylim(-0.13, 1.1)
     save(fig, "fig_reliability")
 
 

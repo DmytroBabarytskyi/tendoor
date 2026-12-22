@@ -202,34 +202,34 @@ The artifact targets the work of public auditors, for whom price checks of purch
 financial control. We derived five requirements from the properties of item-level procurement data
 (Section~\ref{sec:data}) and from the working conditions of an audit team: it
 reviews a limited number of cases, each review must be documented, and a finding must be defensible.
-\begin{description}
-  \item[R1 Comparability.] A price may be compared only with prices of the same good in the same unit;
+\begin{itemize}
+  \item \textbf{R1 Comparability.} A price may be compared only with prices of the same good in the same unit;
   records that cannot be made comparable must be left out rather than scored.
-  \item[R2 Prioritisation under a budget.] The output is a queue that the team works through from the top,
+  \item \textbf{R2 Prioritisation under a budget.} The output is a queue that the team works through from the top,
   so the ordering at the top of the list matters more than a global threshold.
-  \item[R3 Data errors.] Gross errors of the record (unit confusions, lot totals entered as unit prices)
+  \item \textbf{R3 Data errors.} Gross errors of the record (unit confusions, lot totals entered as unit prices)
   must be found even when no labelled examples of them exist, because they distort spending statistics and
   can hide over-pricing.
-  \item[R4 Explainability.] Every flag must state the comparison group and why the price deviates, in
+  \item \textbf{R4 Explainability.} Every flag must state the comparison group and why the price deviates, in
   the auditor's terms.
-  \item[R5 Accountability.] Verdicts are recorded with their reasons and approved by a second auditor;
+  \item \textbf{R5 Accountability.} Verdicts are recorded with their reasons and approved by a second auditor;
   the system must not present a flag as a violation.
-\end{description}
+\end{itemize}
 The artifact instantiates four design principles that address these requirements and that we expect to
 carry over to other item-level audit settings (contract prices, medical supplies, construction
 materials):
-\begin{description}
-  \item[P1 Make records comparable before scoring them] (R1): pack-size conversion, hierarchical groups that
+\begin{itemize}
+  \item \textbf{P1 Make records comparable before scoring them} (R1): pack-size conversion, hierarchical groups that
   aggregate small groups upwards in the classification, semantic splitting of heterogeneous groups, and
   explicit non-analysis of items without a comparable group.
-  \item[P2 Two signals, not one] (R2, R3): a learned ranking for what deserves an auditor's time and a
+  \item \textbf{P2 Two signals, not one} (R2, R3): a learned ranking for what deserves an auditor's time and a
   label-free data-error signal for gross extremes, presented side by side.
-  \item[P3 Labels are part of the model] (R2, R5): the annotation protocol, the information shown to
+  \item \textbf{P3 Labels are part of the model} (R2, R5): the annotation protocol, the information shown to
   annotators and the choice of annotators determine what the ranking model learns, so they are designed,
   versioned and audited like code.
-  \item[P4 Explain in the auditor's terms] (R4): product-agnostic features with plain-language names, and
+  \item \textbf{P4 Explain in the auditor's terms} (R4): product-agnostic features with plain-language names, and
   additive per-item attributions over them.
-\end{description}
+\end{itemize}
 Section~\ref{sec:method} describes the method, Section~\ref{sec:system} the information system, and
 Sections~\ref{sec:eval}--\ref{sec:results} evaluate each principle: P1 by a direct evaluation of the
 comparability layer and by ablation, P2 on annotated relevance and on injected errors, P3 by comparing
