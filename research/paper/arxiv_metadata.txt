@@ -1,12 +1,13 @@
-ARXIV SUBMISSION METADATA
-=========================
+ARXIV SUBMISSION METADATA (version 2 of arXiv:2611.41551)
+=========================================================
+On arxiv.org/user: the paper -> Replace (not a new submission).
 Paste each block into the corresponding field of the arXiv submission form.
 Rebuild arxiv_upload.zip (build_arxiv.py) and check the compiled PDF before submitting.
 
 
 TITLE
 -----
-Explainable Detection of Anomalous Unit Prices in Public Procurement: Robust Screening and Learned Ranking on Annotated Verdicts
+Comparability-Aware Screening of Unit Prices in Public Procurement: A Decision Support System for Auditors
 
 
 AUTHORS
@@ -20,14 +21,15 @@ Dmytro Babarytskyi, Tetiana Bilova, Oleksandr Babarytskyi
 
 ABSTRACT  (plain text, one paragraph, no LaTeX)
 -----------------------------------------------
-See _abstract.txt (1916 characters, limit 1920). Paste it as one paragraph.
+See _abstract.txt (1642 characters, limit 1920). Paste it as one paragraph.
 
 
 COMMENTS
 --------
 Code, annotation data and experiment scripts: https://github.com/DmytroBabarytskyi/tendoor (directory research)
 
-  Page and figure counts are added after the first successful compilation.
+  Version 2: new title; method named CAPS; labels extended from 400 to 2,122 items;
+  comparability layer evaluated directly; held-out category and temporal split added.
 
 
 CATEGORIES

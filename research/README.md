@@ -1,12 +1,15 @@
 # Research materials
 
-Materials of the paper *Explainable Detection of Anomalous Unit Prices in Public Procurement: Robust
-Screening and Learned Ranking on Annotated Verdicts* ([arXiv:2611.41551](https://arxiv.org/abs/2611.41551)).
+Materials of the paper *Comparability-Aware Screening of Unit Prices in Public Procurement: A Decision Support
+System for Auditors* (an earlier version, under the title *Explainable Detection of Anomalous Unit Prices in Public
+Procurement: Robust Screening and Learned Ranking on Annotated Verdicts*, is
+[arXiv:2611.41551](https://arxiv.org/abs/2611.41551)).
 
 ```
 paper/         LaTeX source (main.tex, refs.bib)
 annotation/    annotation protocol, cards and labels of 400 CPV 15 items
   isolated/      isolated re-annotation by three models (Opus, Sonnet, Haiku 5.5) and majority labels
+  expand15/      extended CPV 15 sample: with the first 400 items, 2,122 items labelled by the same procedure
   cpv03/         200 annotated items of the held-out CPV 03 (same isolated procedure)
   comparability/ pack-size and comparable-pair tasks for the comparability layer
 data/          snapshot of both selections (CSV.gz) so that all experiments run without a database
@@ -43,7 +46,7 @@ blind rounds, `human_check.py` builds the offline page for the human check, `hum
 agreement.
 
 Item records are taken from the public Prozorro API; they contain names of procuring entities (public
-organisations) and no personal data. Annotation data are licensed under CC BY 4.0.
+organisations); e-mail addresses that occurred in item descriptions were removed from the cards. Annotation data are licensed under CC BY 4.0.
 
 ## Experiments
 
@@ -68,6 +71,7 @@ uv run --with shap python ../research/experiments/exp_explain.py  # Shapley expl
 `adjusted` denotes the blind labels with the 80 human labels substituted. Results are written to
 `experiments/results/`. `calibrator_deployed_old.joblib` is the calibrator trained on the sighted round
 (the system's earlier default); `calibrator_blind.joblib` is the monotone calibrator trained on the blind
-round and is identical to `backend/src/tendoor/ml/models/calibrator_v2.joblib` (the deployed model);
-`calibrator_isolated.joblib` is trained on the isolated majority labels. ("Calibrator" is the code name of
+round; `calibrator_isolated.joblib` is trained on the isolated majority labels of the first 400 items;
+`calibrator_large.joblib` is trained on the 2,122 items and is identical to
+`backend/src/tendoor/ml/models/calibrator_v2.joblib` (the deployed model). ("Calibrator" is the code name of
 what the paper calls the ranking model.)
