@@ -6,8 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:site": "tsc -b && vite build -c vite.site.config.ts",
     "lint": "oxlint",
     "preview": "vite preview",
+    "preview:site": "vite preview -c vite.site.config.ts",
     "test": "vitest run"
   },
   "dependencies": {

@@ -3,8 +3,8 @@
 Tendoor (Ten + door, укр. «Тендор») — аналітика цінових аномалій публічних закупівель.
 
 Інформаційна система, яка завантажує відкриті дані Prozorro, групує однорідні закупівлі
-та виявляє аномальні цінові пропозиції методами машинного навчання, а аудитор розглядає
-підозрілі лоти й фіксує вердикти.
+та знаходить позиції з нетиповою ціною методами машинного навчання, а аудитор розглядає
+відібрані лоти й фіксує вердикти.
 
 *English.* Tendoor is an information system for screening unit prices of items in Ukrainian public
 procurement (Prozorro). It makes item records comparable (pack sizes, units, CPV groups, description-based
@@ -59,6 +59,24 @@ TENDOOR_LOAD_PASSWORD=... docker compose --profile loadtest run --rm --no-deps l
 ```
 
 Звіт — `loadtest/results/report.html`.
+
+## Публічний сайт
+
+Відкрита версія без входу: статична сторінка на GitHub Pages, яку двічі на добу оновлює GitHub Actions
+(`.github/workflows/site.yml`). Сервер і бази даних не потрібні.
+
+1. `python -m tendoor.public collect` завантажує завершені закупівлі продуктів (ДК 021 «15») за ковзні 60 діб
+   і сам добирає пропущені доби. Закупівлі військових та описи з персональними даними відкидаються.
+2. `python -m tendoor.public build` запускає той самий конвеєр, а далі публікує лише те, що можна порівняти
+   з таким самим товаром у щонайменше восьми інших замовників (`public/comparable.py`).
+3. `npm run build:site` збирає сторінку з `frontend/src/site`.
+
+Зібрані дані й архів показаного зберігаються в окремому приватному репозиторії.
+
+**Скарга або помилка.** Додайте код закупівлі до `hidden` у `backend/src/tendoor/public/moderation.json`:
+запис зникне і зі списку, і з прикладів. Пояснення замовника додається в `notes`. Сайт перебудується сам.
+
+Пошта для скарг, посилання на донат і витрати на сервер – у `frontend/src/site/config.ts`.
 
 ## Користувачі та ролі
 

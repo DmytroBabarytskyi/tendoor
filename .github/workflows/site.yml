@@ -1,0 +1,152 @@
+# Публічний сайт без сервера: збір нових закупівель → аналіз → GitHub Pages.
+# Зібрані дані й архів показаного (на випадок скарг) лежать у приватному репозиторії <власник>/tendoor-data,
+# доступ до якого дає ключ DATA_REPO_KEY.
+# Працює сам: пропущені доби добирає наступний запуск, про збої GitHub пише власнику на пошту.
+name: Публічний сайт
+
+on:
+  schedule:
+    # двічі на добу: другий запуск страхує перший і прискорює початкове наповнення (60 діб)
+    - cron: "17 1 * * *"
+    - cron: "17 13 * * *"
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: Скільки хвилин збирати дані
+        default: "300"
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/site.yml
+      - backend/src/tendoor/ml/**
+      - backend/src/tendoor/public/**
+      - frontend/site/**
+      - frontend/src/**
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    permissions:
+      contents: read
+      actions: write # продовження розкладу
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DATA: ${{ github.workspace }}/tendoor-data
+      STORE: ${{ github.workspace }}/tendoor-data/store
+    outputs:
+      ready: ${{ steps.data.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # GitHub вимикає розклад після 60 діб без комітів; повторне ввімкнення скидає цей відлік
+      - name: Продовжити розклад
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        run: gh workflow enable site.yml --repo "$GITHUB_REPOSITORY"
+
+      - name: Взяти зібрані дані
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077; printf '%s\n' "$DATA_REPO_KEY" > ~/.ssh/id_ed25519)
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >> ~/.ssh/known_hosts
+          git clone --quiet --depth 1 "git@github.com:${GITHUB_REPOSITORY_OWNER}/tendoor-data.git" "$DATA"
+        env:
+          DATA_REPO_KEY: ${{ secrets.DATA_REPO_KEY }}
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11"
+          enable-cache: true
+      - run: uv sync --frozen --no-dev
+        working-directory: backend
+
+      - name: Зібрати нові закупівлі
+        id: collect
+        # зміна коду лише перебудовує сайт із наявних даних; найперший запуск збирає їх у будь-якому разі
+        run: |
+          [ -f "$STORE/state.json" ] || BUDGET=300
+          uv run --no-dev python -m tendoor.public collect --store "$STORE" --budget-min "$BUDGET"
+        env:
+          BUDGET: ${{ github.event_name == 'push' && '0' || inputs.budget || '300' }}
+        working-directory: backend
+
+      - uses: actions/setup-node@v7
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Зібрати сторінку
+        if: ${{ !cancelled() }}
+        run: npm ci && npm test -- src/site && npm run build:site
+        working-directory: frontend
+      - name: Проаналізувати дані
+        id: data
+        if: ${{ !cancelled() }}
+        run: uv run --no-dev python -m tendoor.public build --store "$STORE" --out ../frontend/dist-site/data.json --evidence "$RUNNER_TEMP/evidence.json"
+        working-directory: backend
+
+      # Сховище — гілка main одним комітом із заміною (не росте), архів — окрема гілка, що лише доповнюється.
+      # Зберігаємо навіть після збою, щоб не втратити зібране.
+      - name: Зберегти дані й архів показаного
+        if: ${{ !cancelled() }}
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f "$STORE/state.json" ]; then
+            cd "$DATA"
+            git checkout --quiet --orphan fresh
+            git add -A
+            git commit --quiet -m "Зібрані закупівлі"
+            git push --quiet --force origin fresh:main
+          fi
+          if [ "$SHOWN" = success ]; then
+            url="git@github.com:${GITHUB_REPOSITORY_OWNER}/tendoor-data.git"
+            archive="$RUNNER_TEMP/archive"
+            if [ -n "$(git ls-remote --heads "$url" archive)" ]; then
+              git clone --quiet --depth 1 --branch archive "$url" "$archive"
+            else
+              git init --quiet --initial-branch archive "$archive"
+              git -C "$archive" remote add origin "$url"
+            fi
+            cd "$archive"
+            dir=$(date -u +%Y/%m/%d-%H%M)
+            mkdir -p "$dir"
+            gzip -c "$GITHUB_WORKSPACE/frontend/dist-site/data.json" > "$dir/data.json.gz"
+            gzip -c "$RUNNER_TEMP/evidence.json" > "$dir/evidence.json.gz"
+            echo "$GITHUB_SHA" > "$dir/code-version.txt"
+            git add -A
+            git commit --quiet -m "Показано $dir"
+            git push --quiet origin archive
+          fi
+        env:
+          SHOWN: ${{ steps.data.outcome }}
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: frontend/dist-site
+        if: ${{ !cancelled() && steps.data.outcome == 'success' }}
+
+  deploy:
+    needs: build
+    # змінна репозиторію SITE_PUBLIC вмикає публікацію; без неї дані лише збираються й архівуються
+    if: ${{ !cancelled() && needs.build.outputs.ready == 'true' && vars.SITE_PUBLIC == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

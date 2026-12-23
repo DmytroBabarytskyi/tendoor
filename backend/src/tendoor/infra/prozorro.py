@@ -17,6 +17,7 @@ DEFAULT_BASE_URL = "https://public-api.prozorro.gov.ua/api/2.5"
 class FeedEntry:
     id: str
     date_modified: datetime
+    status: str | None = None  # є лише за opt_fields="status"
 
 
 @dataclass(slots=True)
@@ -33,6 +34,7 @@ class ProzorroClient:
         base_url: str = DEFAULT_BASE_URL,
         concurrency: int = 8,
         retries: int = 4,
+        rate: float | None = None,  # межа запитів за секунду (None — без обмеження)
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._http = httpx.AsyncClient(
@@ -43,6 +45,8 @@ class ProzorroClient:
         )
         self._sem = asyncio.Semaphore(concurrency)
         self._retries = retries
+        self._interval = 1 / rate if rate else 0.0
+        self._next_slot = 0.0
 
     async def __aenter__(self) -> "ProzorroClient":
         return self
@@ -53,11 +57,22 @@ class ProzorroClient:
     async def close(self) -> None:
         await self._http.aclose()
 
+    async def _throttle(self) -> None:
+        """Рівномірні інтервали між запитами: на сплески API відповідає 429."""
+        if not self._interval:
+            return
+        now = asyncio.get_running_loop().time()
+        slot = max(now, self._next_slot)
+        self._next_slot = slot + self._interval
+        if slot > now:
+            await asyncio.sleep(slot - now)
+
     async def _get(self, url: str, params: dict | None = None) -> dict:
         delay = 1.0
         for attempt in range(self._retries + 1):
             try:
                 async with self._sem:
+                    await self._throttle()
                     resp = await self._http.get(url, params=params)
                 if resp.status_code == 429 or resp.status_code >= 500:
                     raise httpx.HTTPStatusError("retryable", request=resp.request, response=resp)
@@ -74,18 +89,27 @@ class ProzorroClient:
                 delay *= 2
         raise RuntimeError("unreachable")
 
-    async def feed_page(self, offset: str, limit: int = 500) -> FeedPage:
-        data = await self._get("/tenders", params={"offset": offset, "limit": limit})
-        entries = [FeedEntry(e["id"], datetime.fromisoformat(e["dateModified"])) for e in data["data"]]
+    async def feed_page(self, offset: str, limit: int = 500, opt_fields: str = "") -> FeedPage:
+        params = {"offset": offset, "limit": limit} | ({"opt_fields": opt_fields} if opt_fields else {})
+        data = await self._get("/tenders", params=params)
+        entries = [
+            FeedEntry(e["id"], datetime.fromisoformat(e["dateModified"]), e.get("status"))
+            for e in data["data"]
+        ]
         return FeedPage(entries, data["next_page"]["offset"])
 
     async def feed(
-        self, start: datetime, until: datetime, offset: str | None = None, limit: int = 500
+        self,
+        start: datetime,
+        until: datetime,
+        offset: str | None = None,
+        limit: int = 500,
+        opt_fields: str = "",
     ) -> AsyncIterator[FeedPage]:
         """Сторінки фіду від start (або збереженого offset) до until включно."""
         cursor = offset or f"{start.timestamp():.0f}"
         while True:
-            page = await self.feed_page(cursor, limit)
+            page = await self.feed_page(cursor, limit, opt_fields)
             entries = [e for e in page.entries if e.date_modified <= until]
             done = not page.entries or len(entries) < len(page.entries)
             yield FeedPage(entries, page.next_offset)
