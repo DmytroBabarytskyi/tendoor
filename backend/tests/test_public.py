@@ -242,6 +242,8 @@ async def test_client_rate_limit_spaces_requests(monkeypatch):
         ("Крупи та борошно", False),
         ("Сирні продукти", False),
         ("Борошно, крупи", False),
+        ("Сир кисломолочний,сир твердий", False),
+        ("Молоко питне, 2,5%, пастеризоване", True),
     ],
 )
 def test_vague_descriptions_are_not_published(text, ok):
@@ -330,3 +332,8 @@ def test_build_hides_items_without_comparable_purchases(tmp_path):
     last = store.items["tender_id"] == "t300"
     store.items.loc[last, ["description", "description_clean"]] = ["Хліб сублімований", "хліб сублімований"]
     assert build(store)["anomalies"] == []
+
+
+def test_sea_fish_without_species_is_generic():
+    assert not keywords("Риба заморожена морська", "риба заморожена морська")
+    assert keywords("Риба заморожена хек", "риба заморожена хек")
