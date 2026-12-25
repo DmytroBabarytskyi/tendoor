@@ -262,7 +262,7 @@ function About() {
         </Topic>
         <Topic title="Метод і код відкриті">
           <p>
-            Основу методу описано в <External href={SITE.paperUrl}>науковому препринті</External>, а код є на{' '}
+            Основу методу описано в <External href={SITE.paperUrl}>науковій роботі</External> (англійською), а код є на{' '}
             <External href={SITE.repoUrl}>GitHub</External>.
           </p>
         </Topic>
@@ -295,7 +295,7 @@ function Footer() {
           <p className="tabular">{int(SITE.serverCostMonthly)} грн у місяць</p>
         </div>
         <p className="max-w-sm">
-          Особистий некомерційний проєкт. Не пов'язаний із Prozorro й не є позицією університету чи співавторів препринта.
+          Незалежний некомерційний проєкт. Не пов’язаний із Prozorro чи державними органами.
         </p>
         {SITE.donateUrl && (
           <Button asChild>
