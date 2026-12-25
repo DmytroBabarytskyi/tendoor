@@ -11,8 +11,10 @@ from tendoor.public import build as build_mod
 from tendoor.public.collect import collect, tender_rows
 from tendoor.public.comparable import is_specific, keywords
 from tendoor.public.moderation import Moderation
-from tendoor.public.screening import has_personal_data, is_military
+from tendoor.public.reference import typical_prices
+from tendoor.public.screening import clean_text, has_personal_data, is_frontline_hospital, is_military
 from tendoor.public.store import Store
+from tendoor.public.verify import verify
 from tendoor.services.normalization import clean_description
 
 DAY = date(2026, 12, 16)
@@ -176,7 +178,7 @@ def build(store: Store, **moderation) -> dict:
 
 def test_build_publishes_only_plausible_high_prices(tmp_path):
     rng = np.random.default_rng(1)
-    prices = [round(float(p), 2) for p in rng.normal(50, 2.5, 300)] + [160.0, 50_000.0, 5.0]
+    prices = [round(float(p), 2) for p in rng.normal(50, 2.5, 300)] + [140.0, 50_000.0, 5.0]
     store = filled_store(tmp_path, prices)
     data, evidence = build_mod.build(store, moderation=Moderation(notes={"UA-t300": "Органічний"}))
     # UA-t301 — помилка в даних, UA-t302 — дешевше за медіану
@@ -184,7 +186,7 @@ def test_build_publishes_only_plausible_high_prices(tmp_path):
     assert a["code"] == "UA-t300"
     assert a["note"] == "Органічний"
     assert a["median"] == pytest.approx(50, rel=0.05)
-    assert a["diff"] == pytest.approx((160 - a["median"]) * 100, rel=0.01)
+    assert a["diff"] == pytest.approx((140 - a["median"]) * 100, rel=0.01)
     assert a["low"] < a["median"] < a["high"]
     assert a["compared"] == 39  # усі замовники, крім самого
     assert len({p["entity"] for p in a["peers"]}) == len(a["peers"]) == build_mod.PEERS
@@ -195,7 +197,7 @@ def test_build_publishes_only_plausible_high_prices(tmp_path):
 
 
 def test_hidden_purchase_disappears_everywhere(tmp_path):
-    store = filled_store(tmp_path, [50.0 + i % 5 for i in range(300)] + [160.0])
+    store = filled_store(tmp_path, [50.0 + i % 5 for i in range(300)] + [140.0])
     (a,) = build(store)["anomalies"]
     peer = a["peers"][0]["code"]
     (b,) = build(store, hidden={peer})["anomalies"]
@@ -204,7 +206,7 @@ def test_hidden_purchase_disappears_everywhere(tmp_path):
 
 
 def test_prices_with_and_without_vat_are_not_mixed(tmp_path):
-    store = filled_store(tmp_path, [50.0 + i % 5 for i in range(300)] + [160.0])
+    store = filled_store(tmp_path, [50.0 + i % 5 for i in range(300)] + [140.0])
     store.items.loc[store.items["tender_id"] == "t300", "vat_included"] = "True"
     assert build(store)["anomalies"] == []
 
@@ -242,6 +244,13 @@ async def test_client_rate_limit_spaces_requests(monkeypatch):
         ("Крупи та борошно", False),
         ("Сирні продукти", False),
         ("Борошно, крупи", False),
+        ("Йогурт, сметана", False),
+        ("вершки, молоко", False),
+        ("М’ясопродукти", False),
+        ("Цукрові кондитерські вироби", False),
+        ("Новорічні подарунки солодкі 919 г", False),
+        ("Крупа манна, крохмаль", False),
+        ("Хек с/м, обезголовлений", True),
         ("Сир кисломолочний,сир твердий", False),
         ("Молоко питне, 2,5%, пастеризоване", True),
     ],
@@ -264,6 +273,27 @@ def test_vague_descriptions_are_not_published(text, ok):
         ("Сир твердий", "Сир твердий пармезан", False),
         ("Риба морожена", "риба морожена", False),
         ("М’ясо", "м'ясо", False),
+        ("Крупи", "крупа", False),
+        ("Рибне філе", "Філе риби", False),
+        ("Філе куряче", "куряче філе", True),
+        ("Філе курине", "філе курки", True),
+        ("Йогурт 115 г", "Йогурт", False),
+        ("Йогурт 115 г", "йогурт 200 гр", True),
+        ("Дріжджі сухі 12 г", "Дріжджі сухі 100 г", False),
+        ("Олія 5 л", "олія", True),
+        ("Манка", "крупа манна", True),
+        ("Крупа булгур", "булгур", True),
+        ("Макаронні вироби", "Макарони", True),
+        ("Макарони тв. сортів", "Макарони", False),
+        ("Макаронні вироби (макаронні вироби тв.с.)", "Макаронні вироби", False),
+        ("Хек с/м", "Риба морожена хек", True),
+        ("Борошно пшеничне, сорт вищий", "Борошно пшеничне вищого сорту", True),
+        ("Борошно пшеничне, сорт вищий", "Борошно пшеничне, сорт перший", False),
+        ("Цукор першої категорії", "Цукор другої категорії", False),
+        ("Молоко 2,5-3,2%", "Молоко 3,2%", False),
+        ("Ковбасні вироби", "вироби ковбасні", False),
+        ("Консерви рибні", "рибні консерви", False),
+        ("Крупа рисова", "рисова крупа", True),
         ("Філе хека", "Хек морожений", False),
         ("М’ясо куряче", "м'ясо куряче", True),
         ("Макаронні вироби вагові", "вироби макаронні 1 кг", True),
@@ -284,7 +314,13 @@ def test_only_same_product_is_comparable(item, peer, ok):
         ("Квартирно-експлуатаційний відділ міста", True),
         ("Управління СБУ", True),
         ("Національна академія внутрішніх справ", True),
-        ("Обласний клінічний госпіталь ветеранів війни", False),
+        ("Полицька виправна колонія №76", True),
+        ("Мобільний рятувальний центр ДСНС", True),
+        ("Обласний клінічний госпіталь ветеранів війни", True),
+        ("Філія «Південноукраїнська АЕС»", True),
+        ('Державне підприємство Державного управління справами "Гарант-сервіс"', True),
+        ("Вище професійне училище залізничного транспорту", False),
+        ("Управління освіти міської ради", False),
         ("Департамент освіти обласної військової адміністрації", False),
         ("Ліцей № 12 Київської міської ради", False),
         ("КНП «Міська лікарня № 3»", False),
@@ -327,7 +363,7 @@ def test_contract_total_must_match_unit_prices():
 
 
 def test_build_hides_items_without_comparable_purchases(tmp_path):
-    prices = [50.0 + i % 5 for i in range(300)] + [160.0]
+    prices = [50.0 + i % 5 for i in range(300)] + [140.0]
     store = filled_store(tmp_path, prices)
     last = store.items["tender_id"] == "t300"
     store.items.loc[last, ["description", "description_clean"]] = ["Хліб сублімований", "хліб сублімований"]
@@ -337,3 +373,154 @@ def test_build_hides_items_without_comparable_purchases(tmp_path):
 def test_sea_fish_without_species_is_generic():
     assert not keywords("Риба заморожена морська", "риба заморожена морська")
     assert keywords("Риба заморожена хек", "риба заморожена хек")
+
+
+def contract(qty=10, amount=500, **over) -> dict:
+    item = {"id": "i1", "description": "Хліб  житній", "quantity": qty, "unit": {"code": "KGM"}}
+    return {"id": "c1", "status": "active", "value": {"amount": amount}, "items": [item]} | over
+
+
+def priced_contract(price: float, amount: float) -> dict:
+    doc = contract(amount=amount)
+    doc["items"][0]["unit"]["value"] = {"amount": price}
+    return doc
+
+
+@pytest.mark.parametrize(
+    ("current", "quantity"),
+    [
+        (contract(), 10),
+        (contract(status="terminated"), 10),
+        (contract(qty=5, amount=250), 5),  # обсяг зменшили — перераховуємо різницю
+        (contract(qty=1, amount=50), None),  # різниця стала неістотною
+        (contract(amount=400), None),  # змінили ціну
+        (contract(value={"amount": 500, "valueAddedTaxIncluded": True}), None),  # ціна насправді з ПДВ
+        (priced_contract(50, 500), 10),
+        (priced_contract(50, 600), 10),  # сума договору з ПДВ, ціна — без
+        (priced_contract(50, 400), None),  # змінили лише суму
+        (priced_contract(40, 500), None),  # змінили лише ціну за одиницю
+        (contract(status="terminated", terminationDetails="розірвано"), None),
+        (contract(items=[*contract()["items"], {"id": "i2", "quantity": 3}]), None),  # додали товар
+        (None, None),  # договір не завантажився
+    ],
+)
+async def test_records_follow_current_contract(current, quantity):
+    def api(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/tenders/"):
+            return httpx.Response(200, json={"data": tender()})
+        return httpx.Response(200, json={"data": current}) if current else httpx.Response(404)
+
+    record = {"id": "t1-i1", "code": "UA-t1", "price": 50.0, "quantity": 10.0, "diff": 1500, "vat": False}
+    async with ProzorroClient(base_url="https://api.test", transport=httpx.MockTransport(api)) as c:
+        data, evidence, checked = await verify({"anomalies": [record]}, [{"id": "t1-i1"}], c)
+    assert checked.keys() == (
+        {"t1-i1"} if current and (quantity or current["value"]["amount"] == 50) else set()
+    )
+    assert [r["quantity"] for r in data["anomalies"]] == ([quantity] if quantity else [])
+    assert [r["diff"] for r in data["anomalies"]] == ([150 * quantity] if quantity else [])
+    assert len(evidence) == len(data["anomalies"])
+
+
+async def test_unavailable_api_stops_publication():
+    api = httpx.MockTransport(lambda r: httpx.Response(404))
+    records = [{"id": f"t{i}-i1", "code": f"UA-{i}", "price": 50.0} for i in range(5)]
+    async with ProzorroClient(base_url="https://api.test", transport=api) as c:
+        with pytest.raises(RuntimeError):
+            await verify({"anomalies": records}, [], c)
+
+
+def test_typical_prices_name_product_but_no_buyer(tmp_path):
+    store = filled_store(tmp_path, [50.0 + i % 5 for i in range(300)])
+    store.items.loc[store.items["tender_id"] < "t020", "vat_included"] = "True"
+    (bread,) = build(store)["typical"]
+    assert bread["name"] == "Хліб житній"
+    assert [(p["vat"], p["buyers"]) for p in bread["prices"]] == [(False, 40), (True, 20)]
+    assert bread["prices"][0]["low"] <= bread["prices"][0]["median"] == pytest.approx(52, abs=1)
+    assert "Ліцей" not in json.dumps(bread, ensure_ascii=False)
+
+
+def test_typical_prices_need_enough_buyers_and_stable_price():
+    def group(prices: list[float]) -> list[dict]:
+        return typical_prices(
+            pd.DataFrame(
+                {
+                    "words": [frozenset({"цукор"})] * len(prices),
+                    "description": [
+                        "ДК 021:2015 15830000-5 Цукор",
+                        "Цукор 1 кг",
+                        *["цукор"] * (len(prices) - 2),
+                    ],
+                    "unit": "KGM",
+                    "vat_included": "False",
+                    "entity": [f"Ліцей {i}" for i in range(len(prices))],
+                    "price": prices,
+                }
+            )
+        )
+
+    assert [p["name"] for p in group([35.0] * 8)] == ["Цукор"]
+    assert group([35.0] * 7) == []
+    assert group([10.0, 100.0] * 5) == []
+
+
+async def test_verified_records_survive_api_outage():
+    api = httpx.MockTransport(lambda r: httpx.Response(404))
+    records = [
+        {"id": f"t{i}-i1", "code": f"UA-{i}", "price": 50.0, "quantity": 10.0, "diff": 1500} for i in range(5)
+    ]
+    known = {r["id"]: [50.0, 0.5] for r in records} | {"t9-i1": [50.0, 1.0]}  # t9 уже прибрано за скаргою
+    async with ProzorroClient(base_url="https://api.test", transport=api) as c:
+        data, _, checked = await verify({"anomalies": records}, [], c, known)
+    assert [r["quantity"] for r in data["anomalies"]] == [5.0] * 5
+    assert "t9-i1" not in checked
+
+
+def test_contract_vat_must_match_unit_price_vat():
+    d = tender(qty=10, amount=500)
+    d["items"][0]["unit"]["value"] = {"amount": 50, "currency": "UAH", "valueAddedTaxIncluded": True}
+    assert tender_rows(d, DAY, ["15"]) == []
+
+
+def test_only_frontline_hospitals_are_hidden():
+    assert is_frontline_hospital("Міська клінічна лікарня", "Донецька область")
+    assert not is_frontline_hospital("Міська клінічна лікарня", "Львівська область")
+    assert not is_frontline_hospital("Ліцей № 5", "Харківська область")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Цукор t.me/ab",
+        "Цукор is.gd/a1",
+        "Цукор @ab",
+        "Цукор +380 (67) 123-45-67",
+        "Цукор 067.123.45.67",
+        "@" * 5000,
+    ],
+)
+def test_contacts_and_links_are_not_published(text):
+    assert has_personal_data(text)
+
+
+def test_codes_and_standards_are_not_contacts():
+    for text in ("Цукор ДК 021:2015-15830000-5", "Молоко 2,5% ДСТУ 2661:2010", "Сік 0,2 л, 0.95 л"):
+        assert not has_personal_data(text)
+
+
+def test_invisible_characters_are_removed():
+    assert clean_text("Цукор\u202e білий\ud800\n") == "Цукор білий"
+
+
+def test_failed_save_keeps_previous_store(tmp_path, monkeypatch):
+    store = Store(tmp_path)
+    store.add_day(DAY, [{"item_id": "a", "tender_id": "t"}], {"t"}, {})
+    store.save()
+
+    def broken(self, path, **_):
+        path.write_bytes(b"")
+        raise OSError("диск заповнено")
+
+    monkeypatch.setattr(pd.DataFrame, "to_csv", broken)
+    with pytest.raises(OSError):
+        store.save()
+    assert list(Store.load(tmp_path).items["item_id"]) == ["a"]

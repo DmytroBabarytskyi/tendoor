@@ -1,15 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <style>
-    .frame { fill: #fffdf9; stroke: #2a241d; }
-    .leaf { fill: #b4532f; }
-    .knob { fill: #fffbf5; }
-    @media (prefers-color-scheme: dark) {
-      .frame { fill: #24211e; stroke: #ede7dc; }
-      .leaf { fill: #dc7c5a; }
-      .knob { fill: #1b1916; }
-    }
-  </style>
-  <rect class="frame" x="5" y="2.5" width="22" height="27" rx="3.5" stroke-width="2.2"/>
-  <path class="leaf" d="M11.5 5.8 L22.6 8 V24.4 L11.5 26.4 Z"/>
-  <circle class="knob" cx="19.6" cy="16.6" r="1.5"/>
+  <rect width="32" height="32" rx="7" fill="#b4532f"/>
+  <rect x="5.5" y="5.5" width="21" height="5" rx="1.2" fill="#fffbf5"/>
+  <path d="M10.7 12.6 21.3 15.2V27H10.7Z" fill="#fffbf5"/>
+  <circle cx="18.2" cy="20.8" r="1.5" fill="#b4532f"/>
 </svg>

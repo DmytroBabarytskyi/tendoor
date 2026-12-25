@@ -4,6 +4,7 @@
 """
 
 import json
+import os
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -62,6 +63,10 @@ class Store:
 
     def save(self) -> None:
         self.path.mkdir(parents=True, exist_ok=True)
-        self.items.sort_values("item_id").to_csv(self.path / "items.csv.gz", index=False)
+        # спершу тимчасові файли: збій посеред запису не зіпсує вже зібраного
+        items, state_tmp = self.path / "items.tmp.csv.gz", self.path / "state.tmp.json"
+        self.items.sort_values("item_id").to_csv(items, index=False)
         state = {"days": dict(sorted(self.days.items()))}
-        (self.path / "state.json").write_text(json.dumps(state, indent=1), encoding="utf-8")
+        state_tmp.write_text(json.dumps(state, indent=1), encoding="utf-8")
+        os.replace(items, self.path / "items.csv.gz")
+        os.replace(state_tmp, self.path / "state.json")

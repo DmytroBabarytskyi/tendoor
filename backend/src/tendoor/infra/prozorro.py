@@ -120,6 +120,12 @@ class ProzorroClient:
     async def get_tender(self, tender_id: str) -> dict:
         return (await self._get(f"/tenders/{tender_id}"))["data"]
 
+    async def get_contract(self, contract_id: str) -> dict:
+        return (await self._get(f"/contracts/{contract_id}"))["data"]
+
+    async def get_contracts(self, ids: list[str]) -> list[dict | Exception]:
+        return await asyncio.gather(*(self.get_contract(i) for i in ids), return_exceptions=True)
+
     async def get_tenders(self, ids: list[str]) -> list[dict | Exception]:
         """Паралельне завантаження; помилка окремого документа не зупиняє пакет."""
         return await asyncio.gather(*(self.get_tender(i) for i in ids), return_exceptions=True)

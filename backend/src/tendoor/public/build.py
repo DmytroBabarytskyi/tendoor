@@ -16,7 +16,14 @@ from tendoor.public.comparable import (
     price_range,
 )
 from tendoor.public.moderation import Moderation
-from tendoor.public.screening import has_personal_data, is_military, is_private_buyer
+from tendoor.public.reference import typical_prices
+from tendoor.public.screening import (
+    clean_text,
+    has_personal_data,
+    is_frontline_hospital,
+    is_military,
+    is_private_buyer,
+)
 from tendoor.public.store import Store
 
 MAX_RATIO = 5.0  # більша різниця — майже завжди помилка в даних, а не ціна: не публікуємо
@@ -49,9 +56,14 @@ def _examples(peers: pd.DataFrame, day: str) -> list[dict]:
 def _publishable(items: pd.DataFrame, moderation: Moderation) -> pd.DataFrame:
     """Повторна перевірка перед публікацією: правила могли стати суворішими після збору."""
     hidden = items["item_id"].isin(moderation.hidden) | items["tender_code"].isin(moderation.hidden)
+    # та сама назва з іншими пробілами — той самий замовник
+    items = items.assign(entity=items["entity"].map(clean_text))
     banned = [
-        is_military(e, description=d) or is_private_buyer(e) or has_personal_data(d)
-        for e, d in zip(items["entity"], items["description"], strict=True)
+        is_military(e, description=d)
+        or is_private_buyer(e)
+        or is_frontline_hospital(e, r)
+        or has_personal_data(d)
+        for e, d, r in zip(items["entity"], items["description"], items["region"], strict=True)
     ]
     return items[~hidden & ~pd.Series(banned, index=items.index, dtype=bool)]
 
@@ -131,6 +143,7 @@ def build(
         "tenders": int(df["tender_id"].nunique()),
         "items": len(df),
         "anomalies": out,
+        "typical": typical_prices(items),
     }
     return data, evidence
 

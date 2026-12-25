@@ -18,10 +18,12 @@ on:
     branches: [main]
     paths:
       - .github/workflows/site.yml
+      - backend/src/tendoor/infra/**
       - backend/src/tendoor/ml/**
       - backend/src/tendoor/public/**
       - frontend/site/**
       - frontend/src/**
+      - frontend/vite.site.config.ts
 
 concurrency:
   group: site
@@ -37,7 +39,6 @@ jobs:
       contents: read
       actions: write # продовження розкладу
     env:
-      GH_TOKEN: ${{ github.token }}
       DATA: ${{ github.workspace }}/tendoor-data
       STORE: ${{ github.workspace }}/tendoor-data/store
     outputs:
@@ -52,6 +53,8 @@ jobs:
         if: github.event_name == 'schedule'
         continue-on-error: true
         run: gh workflow enable site.yml --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Взяти зібрані дані
         run: |
@@ -59,10 +62,11 @@ jobs:
           (umask 077; printf '%s\n' "$DATA_REPO_KEY" > ~/.ssh/id_ed25519)
           echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >> ~/.ssh/known_hosts
           git clone --quiet --depth 1 "git@github.com:${GITHUB_REPOSITORY_OWNER}/tendoor-data.git" "$DATA"
+          rm ~/.ssh/id_ed25519 # далі працюють сторонні пакети: ключ їм не потрібен
         env:
           DATA_REPO_KEY: ${{ secrets.DATA_REPO_KEY }}
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           version: "0.11"
           enable-cache: true
@@ -87,7 +91,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Зібрати сторінку
         if: ${{ !cancelled() }}
-        run: npm ci && npm test -- src/site && npm run build:site
+        run: npm ci --ignore-scripts && npm test -- src/site && npm run build:site
         working-directory: frontend
       - name: Проаналізувати дані
         id: data
@@ -100,6 +104,7 @@ jobs:
       - name: Зберегти дані й архів показаного
         if: ${{ !cancelled() }}
         run: |
+          (umask 077; printf '%s\n' "$DATA_REPO_KEY" > ~/.ssh/id_ed25519)
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if [ -f "$STORE/state.json" ]; then
@@ -129,12 +134,14 @@ jobs:
             git push --quiet origin archive
           fi
         env:
+          DATA_REPO_KEY: ${{ secrets.DATA_REPO_KEY }}
           SHOWN: ${{ steps.data.outcome }}
 
       - uses: actions/upload-pages-artifact@v5
         with:
           path: frontend/dist-site
-        if: ${{ !cancelled() && steps.data.outcome == 'success' }}
+        # артефакт публічного репозиторію може завантажити будь-хто, тож до відкриття сайту його не створюємо
+        if: ${{ !cancelled() && steps.data.outcome == 'success' && vars.SITE_PUBLIC == 'true' }}
 
   deploy:
     needs: build

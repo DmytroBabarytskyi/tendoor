@@ -10,6 +10,7 @@ import re
 import numpy as np
 import pandas as pd
 
+from tendoor.ml.packaging import parse_pack
 from tendoor.ml.pipeline import STOP_WORDS
 from tendoor.ml.text import lemmatize
 
@@ -21,9 +22,15 @@ MIN_RATIO = 1.5
 # переліки й загальні назви: один рядок договору охоплює різні товари
 _VAGUE = re.compile(
     r"\bпродукт|\bпродукці|\bхлібопродукт|різн|асорт|тощо|перелік|найменуван|накладн|супутн|згідно|специфікац"
+    r"|\bкорм|подарун|кондитерськ\w* вироб|м.?ясопродукт"
     r"|круп[аи]\s*,|,\s*круп[аи]\s*$"  # «борошно, крупи»
     r"|\b(\w{3,})\b[^,]*,\s*\1\b"  # «сир кисломолочний, сир твердий»
     r"|\bта\b|\bі\b|\bй\b|\bабо\b|;",
+    re.IGNORECASE,
+)
+# «йогурт, сметана»: частини переліку починаються з назв різних товарів
+_PRODUCT = re.compile(
+    r"(?:^|,)\s*(молок|сметан|йогурт|кефір|ряжанк|сир\b|масл|круп|крохмал|борошн|цук(?:ор|р)|сіл|рис\b|макарон|олі|філе|м.?яс|вершк(?!ов))",
     re.IGNORECASE,
 )
 _FILLERS = {
@@ -38,13 +45,49 @@ _FILLERS = {
     "перший",
     "другий",
 }
+
+
 # те, що видно лише в повному описі: ґатунок, відсотки (жирність, вміст), скорочення «т/с», «ц/з», «б/г»
+def _ranked(order: str, number: str, noun: str) -> re.Pattern:
+    """«перший сорт», «сорт перший», «1-й сорт»."""
+    text = rf"\b{order}\w*\s+(?:{noun})|\b(?:{noun})\w*:?\s+(?:{order}|{number}\b)"
+    return re.compile(rf"{text}|\b{number}\s*(?:-?\w{{1,2}}\s+)?(?:{noun})", re.IGNORECASE)
+
+
 _GRADES = {
-    "ґ1": re.compile(r"\bперш\w*\s+(?:[гґ]ат|сорт)|\b[1і]\s*(?:-?\w{1,2}\s+)?(?:[гґ]ат|сорт)", re.IGNORECASE),
-    "ґ2": re.compile(r"\bдруг\w*\s+(?:[гґ]ат|сорт)|\b2\s*(?:-?\w{1,2}\s+)?(?:[гґ]ат|сорт)", re.IGNORECASE),
-    "ґв": re.compile(r"\bвищ\w*\s+(?:[гґ]ат|сорт)|\bв\s*[/\\.]\s*(?:[гґс]\b|сорт)", re.IGNORECASE),
+    "ґ1": _ranked("перш", "[1і]", "[гґ]ат|сорт"),
+    "ґ2": _ranked("друг", "(?:2|іі)", "[гґ]ат|сорт"),
+    "ґв": re.compile(
+        r"\bвищ\w*\s+(?:[гґ]ат|сорт)|\b(?:[гґ]ат|сорт)\w*:?\s+вищ|\bв\s*[/\\.]\s*(?:[гґс]\b|сорт)",
+        re.IGNORECASE,
+    ),
+    # «тв. сортів», «тв.с.» — тверда пшениця, дорожча за звичайну
+    "тверді сорти": re.compile(r"\bтв(?:ерд\w*)?\.?\s*(?:с\b|сорт)", re.IGNORECASE),
+    "к1": _ranked("перш", "[1і]", "катег"),
+    "к2": _ranked("друг", "(?:2|іі)", "катег"),
 }
-_PERCENT = re.compile(r"(\d+(?:[.,]\d+)?)\s*%")
+# «2,5-3,2%» — окрема ознака, а не 3,2%
+_PERCENT = re.compile(r"(?:(\d+(?:[.,]\d+)?)\s*%?\s*[-–—]\s*)?(\d+(?:[.,]\d+)?)\s*%")
+# у дрібній фасовці кілограм коштує значно дорожче: стаканчик йогурту не порівнюємо з літром
+PACK_CLASSES = ((0.03, "до 30 г/мл"), (0.25, "до 250 г/мл"))
+# різні написання того самого товару
+_SAME = {
+    "манка": {"круп", "манний"},
+    "гречка": {"круп", "гречаний"},
+    "перловка": {"круп", "перловий"},
+    "пшоно": {"круп", "пшоняний"},
+    "рис": {"круп", "рисовий"},
+    "горох": {"круп", "гороховий"},
+    "ячнева": {"ячний"},
+    "макарон": {"макарони"},
+    "макаронний": {"макарони"},
+    "куриний": {"курячий"},
+    "курок": {"курячий"},
+    "листя": {"лист"},
+    **dict.fromkeys(("заморожений", "свіжоморожений"), {"морожений"}),
+}
+_NO_GROATS = {"булгур", "кус", "арнаутка", "артек"}  # «крупа булгур» і «булгур»
+_FISH = {"хек", "оселедець", "скумбрія", "минтай", "хокий", "лосось", "тріска"}  # «риба хек» і «хек»
 _ABBR = re.compile(r"\b([а-яіїєґ])\s*[/\\]\s*([а-яіїєґ])\b", re.IGNORECASE)
 
 
@@ -58,11 +101,14 @@ _GENERIC = {
     "охолоджений",
     "свіжий",
     "морський",
+    # форми, до яких зводить слова морфологічний аналізатор
+    *("круп", "ковбас", "ковбасний", "вироби", "рибний", "мясо", "мяса"),
+    *("філе", "фарш"),
 }
 
 
 def is_specific(description: str) -> bool:
-    return not _VAGUE.search(description)
+    return not _VAGUE.search(description) and len({p.lower() for p in _PRODUCT.findall(description)}) < 2
 
 
 def keywords(description: str, description_clean: str) -> frozenset[str]:
@@ -71,10 +117,33 @@ def keywords(description: str, description_clean: str) -> frozenset[str]:
     found = frozenset(w for w in words if len(w) > 2 and w not in _FILLERS)
     if not found - _GENERIC:
         return frozenset()
-    grades = {name for name, pattern in _GRADES.items() if pattern.search(description)}
-    percents = {f"{float(p.replace(',', '.')):g}%" for p in _PERCENT.findall(description)}
+    patterns = _GRADES.items()
+    grades = {name for name, pattern in patterns if pattern.search(description)}
+    percents = {
+        "-".join(f"{float(p.replace(',', '.')):g}" for p in pair if p) + "%"
+        for pair in _PERCENT.findall(description)
+    }
     abbrs = {f"{a}/{b}".lower() for a, b in _ABBR.findall(description)} - {"в/г", "в/ґ", "в/с"}
-    return found | grades | percents | abbrs
+    if "с/м" in abbrs:
+        abbrs, found = abbrs - {"с/м"}, found | {"морожений"}
+    size = pack_class(description)
+    return _unify(found) | grades | percents | abbrs | ({size} if size else set())
+
+
+def pack_class(description: str) -> str:
+    pack = parse_pack(description)
+    return next((name for limit, name in PACK_CLASSES if pack and pack[0] <= limit), "")
+
+
+def _unify(words: frozenset[str]) -> frozenset[str]:
+    out = frozenset().union(*(_SAME.get(w, {w}) for w in words))
+    if "макарони" in out:
+        out -= {"вироби"}
+    if out & _NO_GROATS:
+        out -= {"круп"}
+    if out & _FISH:
+        out -= {"риба"}
+    return out
 
 
 def find_peers(row: pd.Series, items: pd.DataFrame) -> pd.DataFrame | None:

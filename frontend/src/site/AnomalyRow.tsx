@@ -1,7 +1,9 @@
-import { ChevronDown, ExternalLink } from 'lucide-react'
+import { Check, ChevronDown, ExternalLink, Link2, Mail } from 'lucide-react'
+import { useState } from 'react'
 import { date, int, money, num, unitShort } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { prozorroUrl, scale, type Anomaly } from './data'
+import { SITE } from './config'
+import { UNIT_DOUBT_RATIO, prozorroUrl, scale, type Anomaly } from './data'
 
 /** Ціна позиції на тлі діапазону, у який потрапляє більшість цін інших замовників на товар з таким самим описом. */
 function PriceScale({ a }: { a: Anomaly }) {
@@ -38,8 +40,8 @@ export default function AnomalyRow({ a, open, onToggle }: { a: Anomaly; open: bo
         className="grid w-full gap-x-8 gap-y-3 px-4 py-4 text-left outline-none hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset sm:px-6 md:grid-cols-[minmax(0,1fr)_17rem]"
       >
         <span className="min-w-0">
-          <span className="line-clamp-2 font-medium break-words">{a.description}</span>
-          <span className="mt-1 line-clamp-2 text-sm text-muted-foreground">{a.entity}</span>
+          <span className={cn('font-medium break-words', !open && 'line-clamp-2')}>{a.description}</span>
+          <span className={cn('mt-1 text-sm break-words text-muted-foreground', open ? 'block' : 'line-clamp-2')}>{a.entity}</span>
           <span className="mt-0.5 block text-sm text-muted-foreground">
             {a.region && `${a.region}, `}
             {date(a.date)}
@@ -51,14 +53,15 @@ export default function AnomalyRow({ a, open, onToggle }: { a: Anomaly; open: bo
               {money(a.price)} <span className="text-sm font-normal text-muted-foreground">грн/{unit}</span>
             </span>
             <span className="flex items-center gap-1 text-sm font-medium tabular">
-              ×{num(a.ratio)} до медіани
+              ×{num(a.ratio)} до звичайної
               <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', open && 'rotate-180')} />
             </span>
           </span>
           <span className="mt-2 block">
             <PriceScale a={a} />
           </span>
-          <span className="mt-1.5 block text-sm text-muted-foreground tabular">медіана в порівнянні: {money(a.median)} грн</span>
+          <span className="mt-1.5 block text-sm text-muted-foreground tabular">звичайна ціна: {money(a.median)}&nbsp;грн, різниця ≈&nbsp;{int(a.diff)}&nbsp;грн</span>
+          {a.ratio >= UNIT_DOUBT_RATIO && <span className="mt-1 block text-sm">можлива помилка в одиниці виміру</span>}
         </span>
       </button>
       {open && <Details a={a} unit={unit} />}
@@ -74,15 +77,21 @@ function Details({ a, unit }: { a: Anomaly; unit: string }) {
           <strong>Пояснення замовника:</strong> {a.note}
         </p>
       )}
+      {a.ratio >= UNIT_DOUBT_RATIO && (
+        <p className="max-w-prose rounded-md border bg-card p-3">
+          Різниця дуже велика. Можливо, замовник указав ціну за упаковку (наприклад, за каністру олії) як ціну за {unit}. Перевірте договір у
+          Prozorro.
+        </p>
+      )}
       <p className="max-w-prose">
-        Розрахункова різниця з медіаною – приблизно <span className="tabular">{int(a.diff)} грн</span> на {money(a.quantity)} {unit}. Це не сума
+        Різниця зі звичайною ціною – приблизно <span className="tabular">{int(a.diff)} грн</span> на {money(a.quantity)} {unit}. Це не сума
         збитків чи переплати. На ціну можуть впливати якість, фасування, доставка, обсяг і дата.
       </p>
       <p className="max-w-prose text-muted-foreground">
-        У порівнянні {a.compared} інших замовників із таким самим описом товару; більшість цін – від {money(a.low)} до {money(a.high)} грн/{unit}{' '}
-        {a.vat ? 'з ПДВ' : 'без ПДВ'}.{a.converted && ` Ціну за упаковку перераховано в ціну за ${unit} за фасуванням з опису.`} Розрахунок
-        автоматичний, вручну ми його не перевіряли.
+        У порівнянні {a.compared} інших замовників, у яких в описі той самий товар; більшість цін – від {money(a.low)} до {money(a.high)} грн/{unit}{' '}
+        {a.vat ? 'з ПДВ' : 'без ПДВ'}.{a.converted && ` Ціну за упаковку перераховано в ціну за ${unit} за фасуванням з опису.`}
       </p>
+      <Actions a={a} />
       {a.peers.length > 0 && (
         <div>
           <h3 className="text-base font-semibold">Приклади з порівняння</h3>
@@ -93,7 +102,7 @@ function Details({ a, unit }: { a: Anomaly; unit: string }) {
                   <a href={prozorroUrl(p.code)} target="_blank" rel="noreferrer" className="line-clamp-2 underline-offset-4 hover:underline">
                     {p.description}
                   </a>
-                  <div className="truncate text-muted-foreground">{p.entity}</div>
+                  <div className="break-words text-muted-foreground">{p.entity}</div>
                 </div>
                 <div className="text-right whitespace-nowrap tabular">
                   {money(p.price)} грн/{unit}
@@ -104,13 +113,34 @@ function Details({ a, unit }: { a: Anomaly; unit: string }) {
           </ul>
         </div>
       )}
-      <a
-        href={prozorroUrl(a.code)}
-        target="_blank"
-        rel="noreferrer"
-        className="inline-flex items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline"
+    </div>
+  )
+}
+
+const actionClass = 'inline-flex min-h-11 items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline'
+
+function Actions({ a }: { a: Anomaly }) {
+  const [copied, setCopied] = useState(false)
+  const url = `${location.origin}${location.pathname}#${encodeURIComponent(a.id)}`
+  const mail = `mailto:${SITE.contactEmail}?subject=${encodeURIComponent(`Tendoor: ${a.code}`)}&body=${encodeURIComponent(`Запис: ${url}\n\n`)}`
+  return (
+    <div className="flex flex-wrap gap-x-6">
+      <a href={prozorroUrl(a.code)} target="_blank" rel="noreferrer" className={actionClass}>
+        <ExternalLink className="size-4" /> Закупівля в Prozorro
+      </a>
+      <button
+        type="button"
+        className={actionClass}
+        onClick={() => {
+          // без дозволу на буфер обміну посилання лишається в рядку браузера
+          navigator.clipboard?.writeText(url).then(() => setCopied(true), () => setCopied(false))
+        }}
       >
-        Закупівля в Prozorro <ExternalLink className="size-4" />
+        {copied ? <Check className="size-4" /> : <Link2 className="size-4" />}
+        <span aria-live="polite">{copied ? 'Скопійовано' : 'Скопіювати посилання'}</span>
+      </button>
+      <a href={mail} className={actionClass}>
+        <Mail className="size-4" /> Це ваш заклад? Надіслати пояснення
       </a>
     </div>
   )

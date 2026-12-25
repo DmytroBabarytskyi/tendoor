@@ -1,12 +1,13 @@
 import { cn } from '@/lib/utils'
 
-/** Знак Tendoor: прочинені двері (Ten + door), крізь щілину — світло акценту. */
+/** Знак Tendoor: літера T, ніжка якої — прочинені двері (Ten + door). Той самий знак у public/favicon.svg. */
 export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" className={cn('size-7', className)} aria-hidden>
-      <rect x="6" y="3.5" width="20" height="25" rx="3" className="fill-none stroke-foreground" strokeWidth="2" />
-      <path d="M12 6.5 L22 8.5 V25 L12 26.5 Z" className="fill-primary" />
-      <circle cx="19.2" cy="17" r="1.3" className="fill-primary-foreground" />
+    <svg viewBox="0 0 32 32" className={cn('size-8', className)} aria-hidden>
+      <rect width="32" height="32" rx="7" className="fill-primary" />
+      <rect x="5.5" y="5.5" width="21" height="5" rx="1.2" className="fill-primary-foreground" />
+      <path d="M10.7 12.6 21.3 15.2V27H10.7Z" className="fill-primary-foreground" />
+      <circle cx="18.2" cy="20.8" r="1.5" className="fill-primary" />
     </svg>
   )
 }

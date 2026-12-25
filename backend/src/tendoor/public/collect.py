@@ -11,7 +11,13 @@ from datetime import UTC, date, datetime, timedelta
 import httpx
 
 from tendoor.infra.prozorro import ProzorroClient
-from tendoor.public.screening import has_personal_data, is_military, is_private_buyer
+from tendoor.public.screening import (
+    MAX_DESCRIPTION,
+    clean_text,
+    has_personal_data,
+    is_military,
+    is_private_buyer,
+)
 from tendoor.public.store import Store
 from tendoor.services.normalization import (
     ContractRec,
@@ -50,6 +56,8 @@ def _adds_up(nt: NormalizedTender, contract: ContractRec) -> bool:
     items = [it for it in nt.items if it.prozorro_contract_id == contract.prozorro_contract_id]
     if not contract.amount or any(it.unit_price is None or it.quantity is None for it in items):
         return False
+    if any(it.vat_included != contract.vat_included for it in items):
+        return False  # ціна позначена без ПДВ, а договір — з ПДВ (або навпаки)
     share = float(sum(it.unit_price * it.quantity for it in items) / contract.amount)
     return any(abs(share / expected - 1) <= 0.01 for expected in (1, 1 / 1.2))
 
@@ -74,6 +82,7 @@ def tender_rows(doc: dict, day: date, prefixes: list[str]) -> list[dict]:
             or it.quantity <= 0
             or not it.unit_code
             or it.vat_included is None  # ціни з ПДВ і без нього не можна порівнювати
+            or len(it.description) > MAX_DESCRIPTION
             or is_military("", description=it.description)
             or has_personal_data(it.description)
             or not (it.cpv_code or "").startswith(tuple(prefixes))
@@ -85,9 +94,9 @@ def tender_rows(doc: dict, day: date, prefixes: list[str]) -> list[dict]:
                 "item_id": f"{nt.prozorro_id}-{it.prozorro_item_id}",
                 "tender_id": nt.prozorro_id,
                 "tender_code": nt.tender_code,
-                "entity": nt.entity.name,
+                "entity": clean_text(nt.entity.name),
                 "region": nt.entity.region or "",
-                "description": " ".join(it.description.split()),
+                "description": clean_text(it.description),
                 "description_clean": it.description_clean,
                 "cpv_code": it.cpv_code,
                 "base_unit_code": unit,

@@ -8,13 +8,20 @@ import { cn } from '@/lib/utils'
 import { useTheme } from '@/theme/context'
 import AnomalyRow from './AnomalyRow'
 import { SITE } from './config'
-import { select, staleDays, type Filters, type SiteData, type Sort } from './data'
+import { UNIT_DOUBT_RATIO, isSiteData, select, staleDays, type Filters, type SiteData, type Sort } from './data'
+import TypicalPrices from './TypicalPrices'
 
 const PAGE = 25
 const selectClass =
-  'h-9 rounded-md border border-input bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm'
+  'h-11 rounded-md border border-input bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm'
 
-const hashId = () => decodeURIComponent(location.hash.slice(1))
+const hashId = () => {
+  try {
+    return decodeURIComponent(location.hash.slice(1))
+  } catch {
+    return '' // пошкоджене посилання
+  }
+}
 
 export default function SiteApp() {
   const [data, setData] = useState<SiteData | null>(null)
@@ -24,7 +31,7 @@ export default function SiteApp() {
     // no-cache: браузер щоразу звіряє версію, тож нові дані видно одразу після оновлення
     fetch('./data.json', { cache: 'no-cache' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then(setData)
+      .then((d) => (isSiteData(d) ? setData(d) : Promise.reject(new Error('data.json'))))
       .catch(() => setFailed(true))
   }, [])
 
@@ -37,10 +44,14 @@ export default function SiteApp() {
             Ціни на продукти в публічних закупівлях
           </h1>
           <p className="mt-4 max-w-2xl text-muted-foreground sm:text-lg">
-            Tendoor автоматично порівнює ціни на продукти з однаковим описом у договорах із Prozorro. Різниця в ціні не означає порушення: у неї
-            може бути звичайна причина, а розрахунок може помилятися.
+            Дізнайтеся, за скільки школи, лікарні та громади купують продукти. Tendoor автоматично порівнює ціни в договорах із Prozorro.
           </p>
           {data && <Freshness data={data} />}
+          {data && (
+            <a href="#records" className={cn(link, 'mt-2 inline-flex min-h-11 items-center font-medium')}>
+              Знайти свою школу або область ↓
+            </a>
+          )}
         </section>
         {failed && <p className="rounded-lg border bg-card p-6">Не вдалося завантажити дані. Оновіть сторінку трохи пізніше.</p>}
         {!data && !failed && (
@@ -50,7 +61,9 @@ export default function SiteApp() {
         )}
         {data && (
           <>
-            <Disclaimer className="mb-6" />
+            <TypicalPrices products={data.typical} />
+            <h2 id="records" className="mt-14 scroll-mt-4 text-2xl font-semibold">Ціни, помітно вищі за звичайні</h2>
+            <Disclaimer className="mt-4 mb-6" />
             <Browser data={data} />
           </>
         )}
@@ -68,13 +81,13 @@ function Header() {
     <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b py-4">
       <Logo subtitle={false} />
       <div className="flex items-center gap-1">
-        <Button asChild variant="ghost" size="sm">
+        <Button asChild variant="ghost" size="sm" className="h-11">
           <a href="#about">Як це працює</a>
         </Button>
-        <Button asChild variant="ghost" size="sm" className="max-sm:hidden">
+        <Button asChild variant="ghost" size="sm" className="h-11 max-sm:hidden">
           <a href="#fix">Повідомити про неточність</a>
         </Button>
-        <Button variant="ghost" size="icon" onClick={() => setTheme(dark ? 'light' : 'dark')} aria-label={dark ? 'Світла тема' : 'Темна тема'}>
+        <Button variant="ghost" size="icon" className="size-11" onClick={() => setTheme(dark ? 'light' : 'dark')} aria-label={dark ? 'Світла тема' : 'Темна тема'}>
           {dark ? <Sun /> : <Moon />}
         </Button>
       </div>
@@ -87,7 +100,7 @@ function Freshness({ data }: { data: SiteData }) {
   const stale = staleDays(data.to, now)
   return (
     <p className="mt-4 text-sm text-muted-foreground tabular">
-      {int(data.items)} позицій із закупівель, завершених з {date(data.from)} до {date(data.to)}.
+      {int(data.items)} товарів у закупівлях, завершених з {date(data.from)} до {date(data.to)}.
       {stale > 3 && <strong className="ml-1 font-medium text-warning">Дані не оновлювалися {stale} дн.</strong>}
     </p>
   )
@@ -99,14 +112,17 @@ function Browser({ data }: { data: SiteData }) {
   const [openId, setOpenId] = useState<string | null>(linked?.id ?? null)
   const [limit, setLimit] = useState(PAGE)
 
-  const found = useMemo(() => select(data.anomalies, filters), [data, filters])
+  const all = useMemo(() => select(data.anomalies, filters), [data, filters])
+  const found = all.filter((a) => a.ratio < UNIT_DOUBT_RATIO)
+  const doubtful = all.filter((a) => a.ratio >= UNIT_DOUBT_RATIO)
   // позиція за посиланням може бути далеко в списку — показуємо його до неї включно
   const linkedIndex = linked ? found.indexOf(linked) : -1
   const visible = found.slice(0, Math.max(limit, linkedIndex + 1))
   const regions = useMemo(() => [...new Set(data.anomalies.map((a) => a.region).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'uk')), [data])
 
   useEffect(() => {
-    if (linked) document.getElementById(linked.id)?.scrollIntoView()
+    // розділи #about і #fix опиняються на місці лише після завантаження даних
+    document.getElementById(hashId())?.scrollIntoView()
   }, [linked])
 
   const update = (part: Partial<Filters>) => {
@@ -129,8 +145,8 @@ function Browser({ data }: { data: SiteData }) {
             type="search"
             value={filters.query}
             onChange={(e) => update({ query: e.target.value })}
-            placeholder="Продукт, замовник або номер закупівлі"
-            className="bg-card pl-9"
+            placeholder="Продукт, заклад або номер"
+            className="h-11 bg-card pl-9"
           />
         </label>
         <select aria-label="Область" value={filters.region} onChange={(e) => update({ region: e.target.value })} className={cn(selectClass, 'max-w-full')}>
@@ -146,7 +162,10 @@ function Browser({ data }: { data: SiteData }) {
         </select>
       </div>
 
-      <div className="mt-4 overflow-hidden rounded-xl border bg-card">
+      <p className="mt-3 text-sm text-muted-foreground tabular" role="status">
+        Знайдено: {int(all.length)}. На шкалі: сіра смуга – більшість цін, риска – звичайна ціна, крапка – ціна в цьому договорі.
+      </p>
+      <div className="mt-2 overflow-hidden rounded-xl border bg-card">
         {visible.length ? (
           <ul>
             {visible.map((a) => (
@@ -154,15 +173,28 @@ function Browser({ data }: { data: SiteData }) {
             ))}
           </ul>
         ) : (
-          <p className="p-8 text-center text-muted-foreground">Нічого не знайдено. Спробуйте інший запит або область.</p>
+          <p className="p-8 text-center text-muted-foreground">{doubtful.length ? 'Дивіться нижче, у розділі «Можлива помилка в даних». ' : 'У цьому списку такого немає. '}Тут лише ціни, помітно вищі за звичайні, за останні 60 днів. Спробуйте одне слово з назви закладу або села.</p>
         )}
       </div>
       {visible.length < found.length && (
         <div className="mt-4 text-center">
-          <Button variant="outline" onClick={() => setLimit(visible.length + PAGE)}>
+          <Button variant="outline" className="h-11" onClick={() => setLimit(visible.length + PAGE)}>
             Показати ще
           </Button>
         </div>
+      )}
+      {doubtful.length > 0 && (
+        <details className="mt-8" open={(linked && doubtful.includes(linked)) || !found.length || undefined}>
+          <summary className="flex min-h-11 cursor-pointer items-center text-lg font-semibold">Можлива помилка в даних: {int(doubtful.length)}</summary>
+          <p className="max-w-3xl text-sm text-muted-foreground">
+            Тут ціна вища за звичайну від 3 разів. Часто це означає, що замовник указав ціну за упаковку як ціну за кілограм або літр.
+          </p>
+          <ul className="mt-4 overflow-hidden rounded-xl border bg-card">
+            {doubtful.map((a) => (
+              <AnomalyRow key={a.id} a={a} open={openId === a.id} onToggle={() => toggle(a.id)} />
+            ))}
+          </ul>
+        </details>
       )}
     </section>
   )
@@ -173,7 +205,8 @@ const link = 'text-primary underline-offset-4 hover:underline'
 function Disclaimer({ className }: { className?: string }) {
   return (
     <p className={cn('max-w-3xl border-l-2 border-primary pl-4 text-sm', className)}>
-      Це автоматичне порівняння відкритих даних, кожен запис вручну не перевіряється. Воно не є висновком про порушення, переплату чи чиюсь
+      Це автоматичне порівняння відкритих даних. Ціну в кожному записі звірено з договором у Prozorro, але вручну записи не переглядаються.
+      Порівняння не є висновком про порушення, переплату чи чиюсь
       вину. Перш ніж робити висновки або поширювати, перегляньте документи в Prozorro.
     </p>
   )
@@ -207,16 +240,19 @@ function About() {
         <Topic title="Звідки дані">
           <p>
             З відкритих даних <External href="https://prozorro.gov.ua">Prozorro</External>: завершені закупівлі продуктів харчування (ДК 021, розділ
-            15) за останні 60 днів. Ціну вказано за договором. Подальші зміни договору та фактичну оплату не враховано.
+            15) за останні 60 днів. Ціну вказано за договором. Показані записи звіряємо з чинними договорами під час кожного
+            оновлення. Фактичну оплату не враховано.
           </p>
-          <p>Закупівлі військових не показуємо.</p>
+          <p>Не показуємо закупівлі військових, правоохоронців, рятувальників, енергетичних об’єктів і лікарень прифронтових областей.</p>
         </Topic>
-        <Topic title="Як рахуємо медіану">
+        <Topic title="Як рахуємо звичайну ціну">
           <p>
-            Беремо інших замовників із таким самим описом товару, зводимо ціни до кілограма або літра й знаходимо середину: у половини ціна нижча, у
-            половини вища. Ціни з ПДВ і без нього не змішуємо.
+            Беремо замовників із таким самим описом товару, зводимо ціни до кілограма або літра й знаходимо середину: у половини ціна нижча, у
+            половини вища. Це медіана. Ціни з ПДВ і без нього не змішуємо.
           </p>
-          <p>Показуємо ціни, які в 1,5–5 разів вищі за медіану. Якщо порівняти надійно немає з чим, запису не буде.</p>
+          <p>У список потрапляють ціни, які в 1,5–5 разів вищі за медіану. Різницю від 3 разів показуємо окремо:
+            там може бути помилка в даних. Якщо надійно порівняти ні з чим, ціну
+            не показуємо.</p>
         </Topic>
         <Topic title="Чому ціни відрізняються">
           <p>
@@ -232,8 +268,8 @@ function About() {
         </Topic>
         <Topic title="Знайшли неточність?" id="fix">
           <p>
-            Напишіть на {mail}: посилання на запис, що не так і, якщо є, документ. На час перевірки ми приховаємо запис і відповімо протягом 5
-            робочих днів. Якщо помилка підтвердиться, виправимо або приберемо запис.
+            Напишіть на {mail}: посилання на запис, що не так і, якщо є, документ. Відповімо протягом 5 робочих днів. Якщо пише сам замовник або є документ, на час
+            перевірки приховаємо запис. Якщо помилка підтвердиться, виправимо або приберемо запис.
           </p>
           <p>Замовник може надіслати коротке пояснення, і ми додамо його до запису.</p>
         </Topic>
@@ -242,6 +278,7 @@ function About() {
             Ми не використовуємо cookie й аналітику. Вибір теми зберігається лише у вашому браузері. Сайт розміщено на GitHub Pages: GitHub записує
             IP-адреси відвідувачів для безпеки.
           </p>
+          <p>Листи використовуємо лише для розгляду звернення.</p>
           <p>Якщо в описі закупівлі є ваші персональні дані, напишіть нам, і ми їх приберемо.</p>
         </Topic>
       </div>
@@ -252,7 +289,6 @@ function About() {
 function Footer() {
   return (
     <footer className="space-y-6 border-t py-8 text-sm text-muted-foreground">
-      <Disclaimer />
       <div className="flex flex-wrap items-center justify-between gap-6">
         <div>
           <p className="text-foreground tabular">Сервер коштував {int(SITE.serverCostTotal)} грн (разом)</p>

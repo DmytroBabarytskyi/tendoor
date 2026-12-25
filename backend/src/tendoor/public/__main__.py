@@ -6,11 +6,12 @@ python -m tendoor.public build   --store DIR --out data.json     # проана�
 
 import argparse
 import asyncio
+import json
 import logging
 from pathlib import Path
 
 from tendoor.infra.prozorro import ProzorroClient
-from tendoor.public import build, collect
+from tendoor.public import build, collect, verify
 from tendoor.public.store import Store
 
 
@@ -18,6 +19,14 @@ async def _collect(store: Store, budget_min: float) -> None:
     async with ProzorroClient(rate=15, retries=6) as client:
         done = await collect.collect(store, client, budget_min)
     logging.info("Зібрано діб: %s, позицій у сховищі: %s", done, len(store.items))
+
+
+async def _verify(data: dict, evidence: list[dict], path: Path) -> tuple[dict, list[dict]]:
+    known = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    async with ProzorroClient(rate=15, retries=4) as client:
+        data, evidence, checked = await verify.verify(data, evidence, client, known)
+    build.write(checked, path)
+    return data, evidence
 
 
 def main() -> None:
@@ -39,10 +48,12 @@ def main() -> None:
         asyncio.run(_collect(store, args.budget_min))
     else:
         data, evidence = build.build(store)
+        found = len(data["anomalies"])
+        data, evidence = asyncio.run(_verify(data, evidence, args.store / "verified.json"))
         build.write(data, args.out)
         if args.evidence:
             build.write(evidence, args.evidence)
-        logging.info("Позицій: %s, показано: %s", data["items"], len(data["anomalies"]))
+        logging.info("Позицій: %s, знайдено: %s, показано: %s", data["items"], found, len(data["anomalies"]))
 
 
 if __name__ == "__main__":
