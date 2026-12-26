@@ -1,4 +1,5 @@
-import { fold, queryWords } from './data'
+import { UNIT_DOUBT_RATIO, type Anomaly } from './data'
+import { matcher, searchText } from './search'
 
 export type BuyerProduct = { name: string; unit: string; vat: boolean; low: number; median: number; high: number; buyers: number }
 /** [номер продукту, ціна, дата, код закупівлі, запис у списку вищих цін] */
@@ -10,59 +11,82 @@ export type BuyerData = { products: BuyerProduct[]; buyers: Buyer[] }
 export const isBuyerData = (d: unknown): d is BuyerData =>
   typeof d === 'object' && d !== null && Array.isArray((d as BuyerData).buyers) && Array.isArray((d as BuyerData).products)
 
-export const buyerHash = ([name, region]: Buyer) => `#z=${encodeURIComponent(`${name}|${region}`)}`
-export const findBuyer = (buyers: Buyer[], key: string) => buyers.find(([name, region]) => `${name}|${region}` === key)
+/** Короткий сталий номер закладу для посилань: офіційна назва в адресі займала б до тисячі символів (cyrb53). */
+export function buyerId([name, region]: Buyer): string {
+  let a = 0xdeadbeef
+  let b = 0x41c6ce57
+  for (const c of `${name}|${region}`) {
+    const code = c.codePointAt(0)!
+    a = Math.imul(a ^ code, 2654435761)
+    b = Math.imul(b ^ code, 1597334677)
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909)
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36)
+}
 
-/** У назвах той самий заклад зветься по-різному: школа тепер ліцей чи гімназія, садок – дошкільний заклад. */
-const SAME: [RegExp, string[]][] = [
-  [/^шк[оі]л/, ['школ', 'шкіл', 'ліце', 'гімназ', 'загальної середньої']],
-  [/^(дит)?(садо?ч?о?к|садоч)|^здо$|^днз$/, ['садок', 'садоч', 'дошкільн', 'здо', 'днз', 'ясла']],
-  [/^лікар/, ['лікар', 'медичн', 'госпітал']],
-]
+export const buyerHash = (b: Buyer) => `#z=${buyerId(b)}`
+/** Заклад за номером або за назвою з областю (так виглядали перші посилання). */
+export const findBuyer = (buyers: Buyer[], key: string) =>
+  key.includes('|') ? buyers.find(([name, region]) => `${name}|${region}` === key) : buyers.find((b) => buyerId(b) === key)
 
-/** Міста, чий прикметник за загальним правилом не вгадати: «Лубни» – «Лубенська міська рада». */
-const TOWNS: [RegExp, string][] = [
-  [/крив\S* р[іо]\S*/, 'криворіз'],
-  [/біл\S* церк\S*/, 'білоцерк'],
-  [/жовт\S* вод\S*/, 'жовтовод'],
-  [/горішн\S* плавн\S*/, 'горішньоплавн'],
-  [/лубн[а-яі]*/, 'лубен'],
-  [/ромн[а-яі]*/, 'ромен'],
-  [/дубн[а-яі]*/, 'дубен'],
-  [/ланівц[а-яі]*/, 'лановец'],
-]
+export type Indexed = { buyer: Buyer; text: string }
+/** Тексти для пошуку готуємо один раз: на кожну літеру запиту це було б повільно. */
+export const indexBuyers = (buyers: Buyer[]): Indexed[] => buyers.map((buyer) => ({ buyer, text: searchText(buyer[0], buyer[1]) }))
 
-/** Основа міста й основа його прикметника: Кременчук – кременчуцький, Острог – острозький, Чернівці – чернівецький. */
-const forms = (w: string) => [
-  w,
-  w.replace(/[кч]$/, 'ц').replace(/г$/, 'з').replace(/([бвгґджзклмнпрстфхчшщ])ц$/, '$1ец'),
-]
-
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-/** Збіг лише з початку слова: «школа» не має знаходити «дошкільний». */
-const startsWord = (parts: string[]) => new RegExp(`(^|[^\\p{L}\\p{N}])(${parts.map(escape).join('|')})`, 'u')
-
-/** Заклади, у назві чи області яких є всі слова запиту; спершу заклади названого міста, далі ті, де більше цін. */
-export function searchBuyers(buyers: Buyer[], query: string): Buyer[] {
-  const text = TOWNS.reduce((q, [re, to]) => q.replace(re, to), fold(query).replace(/[№#"«»,]/g, ' '))
-  const words = queryWords(text)
-  const tests = words.map((w) => {
-    // «5» має знаходити «№5», а не «№25»
-    if (/^\d+$/.test(w)) return new RegExp(`(^|\\D)${w}(\\D|$)`)
-    return startsWord(SAME.find(([re]) => re.test(w))?.[1] ?? forms(w))
-  })
-  if (!tests.length) return []
-  // «полтава» – спершу заклади міста, а вже потім решта області
-  const names = words.filter((w) => !/^\d+$/.test(w)).flatMap(forms).map(escape).join('|') || '$^'
-  const town = new RegExp(`(^|[^\\p{L}])((${names})[\\p{L}-]* міськ|(м\\.|міста|місто) ?(${names}))`, 'u')
-  const weight = ([name]: Buyer) => (town.test(fold(name)) ? 0 : 1)
-  return buyers
-    .filter(([name, region]) => {
-      const where = fold(`${name} ${region}`)
-      return tests.every((t) => t.test(where))
-    })
-    .sort((a, b) => weight(a) - weight(b) || b[4].length - a[4].length)
+/**
+ * Заклади, у назві чи області яких є всі слова запиту; спершу заклади названого міста, далі ті, де більше цін.
+ * `elsewhere`: назване місто збіглося лише з назвою області, тож це заклади інших міст.
+ */
+export function searchBuyers(index: Indexed[], query: string): { found: Buyer[]; elsewhere: boolean } {
+  const m = matcher(query)
+  if (!m) return { found: [], elsewhere: false }
+  const hits = index.filter((x) => m.test(x.text)).map(({ buyer, text }) => ({ buyer, town: m.inTown(text) }))
+  hits.sort((a, b) => Number(b.town) - Number(a.town) || b.buyer[4].length - a.buyer[4].length)
+  return {
+    found: hits.map((h) => h.buyer),
+    elsewhere: hits.length > 0 && !hits[0].town && hits.every((h) => m.namesPlaceIn(h.buyer[1])),
+  }
 }
 
 export type Level = 'above' | 'usual' | 'below'
 export const levelOf = (price: number, p: BuyerProduct): Level => (price > p.high ? 'above' : price < p.low ? 'below' : 'usual')
+
+export type Line = {
+  key: string
+  name: string
+  unit: string
+  vat: boolean
+  price: number
+  median: number
+  low: number
+  high: number
+  date: string
+  code: string
+  record?: string
+  level: Level
+  /** різниця така велика, що ймовірна помилка в даних */
+  doubt: boolean
+}
+
+/** Рядки картки закладу, узгоджені зі списком вищих цін: ті самі записи, медіани й застереження. */
+export function buyerLines([name, region, , , prices]: Buyer, products: BuyerProduct[], anomalies: Anomaly[]): Line[] {
+  const byId = new Map(anomalies.filter((a) => a.entity === name && a.region === region).map((a) => [a.id, a]))
+  const line = (l: Omit<Line, 'doubt'>): Line => ({ ...l, doubt: l.level === 'above' && l.price / l.median >= UNIT_DOUBT_RATIO })
+  const own = prices.map(([i, price, date, code, id]) => {
+    const p = products[i]
+    const record = id && byId.get(id)
+    if (record) {
+      const { median, low, high } = record
+      return line({ key: `${i}-${price}`, name: p.name, unit: p.unit, vat: p.vat, price, median, low, high, date, code, record: id, level: 'above' })
+    }
+    const { median, low, high } = p
+    return line({ key: `${i}-${price}`, name: p.name, unit: p.unit, vat: p.vat, price, median, low, high, date, code, level: levelOf(price, p) })
+  })
+  // решта записів закладу; той самий товар за тією самою ціною в кількох договорах уже показано одним рядком
+  const shown = new Set(own.filter((l) => l.record).map((l) => `${l.unit}|${l.vat}|${l.price}`))
+  const rest = [...byId.values()]
+    .filter((a) => !shown.has(`${a.unit}|${a.vat}|${a.price}`))
+    .map((a) => line({ key: a.id, name: a.description, unit: a.unit, vat: a.vat, price: a.price, median: a.median, low: a.low, high: a.high, date: a.date, code: a.code, record: a.id, level: 'above' }))
+  return [...own, ...rest].sort((a, b) => b.price / b.median - a.price / a.median)
+}

@@ -4,7 +4,7 @@ import re
 
 import pandas as pd
 
-from tendoor.public.comparable import MIN_ENTITIES, PACK_CLASSES, is_specific, price_range
+from tendoor.public.comparable import FORMS, MIN_ENTITIES, PACK_CLASSES, is_specific, price_range
 from tendoor.public.insight import buyer_prices, histogram, quantiles
 
 _CODE = re.compile(
@@ -21,8 +21,13 @@ _PACK = re.compile(
 _LATIN = str.maketrans("aceiopxyACEIOPXYBHKMT", "асеіорхуАСЕІОРХУВНКМТ")
 
 
+# у групі є і вагове, і фасоване: назва не має приписувати всім щось одне
+_FORM = re.compile(r"[\s,(]*\b(?:вагов(?:ий|а|е|і)|фасован(?:ий|а|е|і)|на вагу)\b\)?", re.IGNORECASE)
+
+
 def _tidy(description: str) -> str:
-    text = " ".join(_PACK.sub(" ", _CODE.sub(" ", description)).split()).replace(" ,", ",").strip(" .,:;–-")
+    text = _FORM.sub("", _PACK.sub(" ", _CODE.sub(" ", description)))
+    text = " ".join(text.split()).replace(" ,", ",").strip(" .,:;–-")
     if ")" in text and "(" not in text:
         text = text.replace(")", "").strip()
     return re.sub(r"\w*[а-яіїєґ]\w*", lambda m: m[0].translate(_LATIN), text, flags=re.IGNORECASE)
@@ -43,7 +48,7 @@ def _name(group: pd.DataFrame) -> str:
 
 
 def product_name(product: str, group: pd.DataFrame) -> str:
-    packs = {name for _, name in PACK_CLASSES}
+    packs = {name for _, name in PACK_CLASSES} | set(FORMS.values())
     return ", ".join([_name(group), *sorted(packs & set(product.split("|")))])
 
 

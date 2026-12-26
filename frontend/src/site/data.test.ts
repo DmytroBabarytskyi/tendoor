@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NO_FILTERS, binOf, checkPrice, findProducts, isSiteData, parseNumber, place, route, select, shareBelow, splitPack, staleDays, times, type Anomaly, type Chart, type ProductPrice } from './data'
+import { NO_FILTERS, binOf, checkPrice, findProducts, isSiteData, parseNumber, place, route, select, shareBelow, splitPack, staleDays, times, type Anomaly, type Chart, type ProductPrice, plural } from './data'
 
 const item = (over: Partial<Anomaly>): Anomaly => ({
   id: '1', code: 'UA-1', description: 'М’ясо яловиче', entity: 'Ліцей №1', region: 'Київська область', date: '2026-12-10',
@@ -107,4 +107,19 @@ it('відкриває потрібний екран за адресою', () =>
   expect(route('#full')).toEqual({ view: 'full' })
   expect(route('#0a1b-2c')).toEqual({ view: 'records', id: '0a1b-2c' })
   expect(route('#p=%D0%9C%D0%BE%D0%BB%D0%BE%D0%BA%D0%BE%202%2C5%25')).toEqual({ view: 'check', product: 'Молоко 2,5%' })
+})
+
+it('знаходить продукти за побутовими назвами', () => {
+  const list = ['Куркума мелена', 'Куряче філе', 'Крупа гречана', 'Масло вершкове', 'Солодке печиво', 'Сіль кухонна'].map((name) => ({ name, prices: [] }))
+  const names = (q: string) => findProducts(list, q).map((p) => p.name)
+  expect([names('гречка'), names('курка'), names('солі'), names('масло 82,5%')]).toEqual([['Крупа гречана'], ['Куряче філе'], ['Сіль кухонна'], ['Масло вершкове']])
+})
+
+it('розуміє ціну з одиницею й відсоток у посиланні', () => {
+  expect([parseNumber('120 грн'), parseNumber('48,50₴'), parseNumber('грн')]).toEqual([120, 48.5, undefined])
+  expect(route('#p=Молоко 2,5%')).toEqual({ view: 'check', product: 'Молоко 2,5%' })
+})
+
+it('узгоджує слово з числом', () => {
+  expect([1, 2, 5, 11, 12, 21, 104].map((n) => plural(n, 'ціну', 'ціни', 'цін'))).toEqual(['ціну', 'ціни', 'цін', 'цін', 'цін', 'ціну', 'ціни'])
 })

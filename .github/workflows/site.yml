@@ -21,6 +21,10 @@ on:
       - backend/src/tendoor/infra/**
       - backend/src/tendoor/ml/**
       - backend/src/tendoor/public/**
+      - backend/src/tendoor/services/**
+      - backend/uv.lock
+      - frontend/package-lock.json
+      - frontend/public/**
       - frontend/site/**
       - frontend/src/**
       - frontend/vite.site.config.ts
@@ -42,7 +46,8 @@ jobs:
       DATA: ${{ github.workspace }}/tendoor-data
       STORE: ${{ github.workspace }}/tendoor-data/store
     outputs:
-      ready: ${{ steps.data.outcome == 'success' }}
+      # без сторінки чи без даних лишається попередня версія сайту
+      ready: ${{ steps.page.outcome == 'success' && steps.data.outcome == 'success' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -90,6 +95,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Зібрати сторінку
+        id: page
         if: ${{ !cancelled() }}
         run: npm ci --ignore-scripts && npm test -- src/site && npm run build:site
         working-directory: frontend
@@ -135,13 +141,13 @@ jobs:
           fi
         env:
           DATA_REPO_KEY: ${{ secrets.DATA_REPO_KEY }}
-          SHOWN: ${{ steps.data.outcome }}
+          SHOWN: ${{ steps.page.outcome == 'success' && steps.data.outcome || 'skipped' }}
 
       - uses: actions/upload-pages-artifact@v5
         with:
           path: frontend/dist-site
         # артефакт публічного репозиторію може завантажити будь-хто, тож до відкриття сайту його не створюємо
-        if: ${{ !cancelled() && steps.data.outcome == 'success' && vars.SITE_PUBLIC == 'true' }}
+        if: ${{ !cancelled() && steps.page.outcome == 'success' && steps.data.outcome == 'success' && vars.SITE_PUBLIC == 'true' }}
 
   deploy:
     needs: build

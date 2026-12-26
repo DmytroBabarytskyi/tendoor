@@ -107,6 +107,17 @@ _GENERIC = {
 }
 
 
+# «курятина» без частини туші: у договорі це і філе, і крило, а ціни різняться вдвічі
+_MEAT = {
+    *("курятина", "свинина", "яловичина", "телятина", "баранина", "індичатина", "говядина", "птиця"),
+    *("курячий", "свинячий", "свинний", "яловичий", "телячий", "індичий", "кури", "кура", "курка"),
+    *("курча", "індик", "індичка", "м'ясо", "мясо", "мяса", "морожений", "охолоджений", "свіжий"),
+}
+# на вагу ці товари помітно дешевші; решту за фасуванням не ділимо, бо різниця мала
+_FORM_MATTERS = {"масло", "сир"}
+FORMS = {"ваговий": "на вагу", "фасований": "у фасуванні"}
+
+
 def is_specific(description: str) -> bool:
     return not _VAGUE.search(description) and len({p.lower() for p in _PRODUCT.findall(description)}) < 2
 
@@ -115,7 +126,7 @@ def keywords(description: str, description_clean: str) -> frozenset[str]:
     """Ознаки товару: змістовні слова, ґатунок, відсотки, скорочення (порожньо — опис загальний)."""
     words = lemmatize(description_clean.replace("’", "'")).split()
     found = frozenset(w for w in words if len(w) > 2 and w not in _FILLERS)
-    if not found - _GENERIC:
+    if not found - _GENERIC or _unify(found) <= _MEAT:
         return frozenset()
     patterns = _GRADES.items()
     grades = {name for name, pattern in patterns if pattern.search(description)}
@@ -127,6 +138,8 @@ def keywords(description: str, description_clean: str) -> frozenset[str]:
     if "с/м" in abbrs:
         abbrs, found = abbrs - {"с/м"}, found | {"морожений"}
     size = pack_class(description)
+    if found & _FORM_MATTERS:
+        found |= {FORMS[w] for w in words if w in FORMS}
     return _unify(found) | grades | percents | abbrs | ({size} if size else set())
 
 

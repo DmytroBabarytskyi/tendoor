@@ -48,15 +48,19 @@ def main() -> None:
         asyncio.run(_collect(store, args.budget_min))
     else:
         data, evidence = build.build(store)
-        found = len(data["anomalies"])
+        found = {a["id"] for a in data["anomalies"]}
         data, evidence = asyncio.run(_verify(data, evidence, args.store / "verified.json"))
-        found_buyers = buyers.finish(data.pop("buyers"), data["anomalies"])
+        found_buyers = buyers.finish(
+            data.pop("buyers"), data["anomalies"], found - {a["id"] for a in data["anomalies"]}
+        )
         build.write(found_buyers, args.out.with_name("buyers.json"))
         build.write(data, args.out)
         table.write_table(data, args.out.with_name("tendoor.xlsx"))
         if args.evidence:
             build.write(evidence, args.evidence)
-        logging.info("Позицій: %s, знайдено: %s, показано: %s", data["items"], found, len(data["anomalies"]))
+        logging.info(
+            "Позицій: %s, знайдено: %s, показано: %s", data["items"], len(found), len(data["anomalies"])
+        )
 
 
 if __name__ == "__main__":

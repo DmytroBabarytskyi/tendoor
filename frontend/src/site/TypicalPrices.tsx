@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { money, unitShort } from '@/lib/format'
-import { findProducts, mainPrice, productHash, splitPack, type Product } from './data'
+import { findProducts, mainPrice, plural, productHash, splitPack, type Product } from './data'
 import PriceCheck from './PriceCheck'
 
 const FIRST = 8
@@ -23,7 +23,7 @@ export default function TypicalPrices({ products, selected }: { products: Produc
   return (
     <>
       <h1 className="text-3xl leading-tight font-semibold text-balance sm:text-4xl">Чи звичайна ця ціна?</h1>
-      <p className="mt-2 text-muted-foreground sm:text-lg">Порівняйте ціну продукту з тим, скільки платять школи, садочки й лікарні.</p>
+      <p className="mt-2 text-muted-foreground sm:text-lg">Порівняйте ціну продукту з тим, скільки платять школи, садочки й лікарні за відкритими даними Prozorro.</p>
       <label className="relative mt-5 block">
         <span className="sr-only">Що купуєте?</span>
         <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
@@ -39,6 +39,7 @@ export default function TypicalPrices({ products, selected }: { products: Produc
         />
       </label>
       {selected && <p className="mt-4 text-sm">Цього продукту вже немає в списку. Знайдіть схожий.</p>}
+      {text && found.length > 2 && <p className="mt-4 text-sm text-muted-foreground">Не знаєте, що вибрати? Беріть продукт, у якого більше замовників.</p>}
       <div className="mt-4 overflow-hidden rounded-xl border bg-card">
         {visible.length ? (
           <ul>
@@ -47,7 +48,12 @@ export default function TypicalPrices({ products, selected }: { products: Produc
               return (
                 <li key={p.name} className="border-b last:border-b-0">
                   <a href={productHash(p.name)} className="flex min-h-14 items-center gap-3 px-4 py-2.5 outline-none hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
-                    <span className="min-w-0 flex-1 font-medium break-words">{p.name}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="font-medium break-words">{p.name}</span>
+                      <span className="block text-sm text-muted-foreground tabular">
+                        {v.vat ? 'з ПДВ' : 'без ПДВ'}, {v.buyers} {plural(v.buyers, 'замовник', 'замовники', 'замовників')}
+                      </span>
+                    </span>
                     <span className="shrink-0 text-right text-muted-foreground tabular">
                       <span className="font-semibold text-foreground">{money(v.median)}</span> грн/{unitShort(v.unit)}
                     </span>
@@ -58,7 +64,7 @@ export default function TypicalPrices({ products, selected }: { products: Produc
             })}
           </ul>
         ) : (
-          <p className="p-6 text-muted-foreground">Не знайшли. Спробуйте одне слово, наприклад «молоко». Свіжих овочів, фруктів і яєць поки немає.</p>
+          <p className="p-6 text-muted-foreground">Такого продукту поки немає. Спробуйте іншу назву, наприклад «крупа гречана». Свіжі овочі й фрукти, крім картоплі, та яйця поки не порівнюємо.</p>
         )}
       </div>
       {visible.length < found.length && (

@@ -70,12 +70,29 @@ def _publishable(items: pd.DataFrame, moderation: Moderation) -> pd.DataFrame:
     return items[~hidden & ~pd.Series(banned, index=items.index, dtype=bool)]
 
 
+_LATIN = str.maketrans("aceiopxyhkbmt", "асеіорхунквмт")
+
+
+def _one_name(items: pd.DataFrame) -> pd.Series:
+    """Той самий замовник пише себе по-різному (регістр, лапки, латинське «C»): беремо найчастіший запис."""
+    key = (
+        items["entity"].str.lower().str.translate(_LATIN).str.replace(r"[\W_]+", " ", regex=True).str.strip()
+    )
+    # за однакової частоти — не великими літерами: так назву легше читати
+    counts = items.groupby([key.rename("key"), "region", "entity"]).size().rename("n").reset_index()
+    counts["caps"] = counts["entity"].str.isupper()
+    best = counts.sort_values(["n", "caps", "entity"], ascending=[False, True, True])
+    names = best.drop_duplicates(["key", "region"]).set_index(["key", "region"])["entity"]
+    return pd.Series(names.loc[list(zip(key, items["region"], strict=True))].to_numpy(), index=items.index)
+
+
 def build(
     store: Store, now: datetime | None = None, moderation: Moderation | None = None
 ) -> tuple[dict, list[dict]]:
     """(дані сайту, докази: для кожного запису — усі закупівлі, з якими його порівняно)."""
     moderation = moderation or Moderation.load()
     df = _publishable(store.items, moderation).sort_values("item_id").reset_index(drop=True)
+    df["entity"] = _one_name(df)
     if len(df) < MIN_ITEMS:
         raise RuntimeError(f"замало даних для аналізу: {len(df)} позицій")
     res = run_detection(df, DetectionParams())
@@ -153,7 +170,7 @@ def build(
         "items": len(df),
         "anomalies": out,
         "typical": typical_prices(items),
-        "buyers": buyer_list(items),  # окремий файл: див. `buyers.finish`
+        "buyers": buyer_list(items, df),  # окремий файл: див. `buyers.finish`
     }
     return data, evidence
 

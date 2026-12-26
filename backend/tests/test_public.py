@@ -1,5 +1,6 @@
 import json
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 
 import httpx
 import numpy as np
@@ -10,6 +11,7 @@ from openpyxl import load_workbook
 from tendoor.infra.prozorro import ProzorroClient
 from tendoor.ml.calibration import FEATURES
 from tendoor.public import build as build_mod
+from tendoor.public import collect as collect_mod
 from tendoor.public import insight
 from tendoor.public.buyers import finish
 from tendoor.public.collect import collect, tender_rows
@@ -305,7 +307,7 @@ def test_vague_descriptions_are_not_published(text, ok):
         ("Консерви рибні", "рибні консерви", False),
         ("Крупа рисова", "рисова крупа", True),
         ("Філе хека", "Хек морожений", False),
-        ("М’ясо куряче", "м'ясо куряче", True),
+        ("М’ясо куряче, стегно", "м'ясо куряче стегно", True),
         ("Макаронні вироби вагові", "вироби макаронні 1 кг", True),
     ],
 )
@@ -329,7 +331,17 @@ def test_only_same_product_is_comparable(item, peer, ok):
         ("Обласний клінічний госпіталь ветеранів війни", True),
         ("Філія «Південноукраїнська АЕС»", True),
         ('Державне підприємство Державного управління справами "Гарант-сервіс"', True),
+        ("Державна служба України з надзвичайних ситуацій", True),
+        ("Львівський державний університет безпеки життєдіяльності", True),
+        ("Вінницький експертно-криміналістичний центр МВС України", True),
+        ("Кременчуцька виховна колонія", True),
+        ("Медичний реабілітаційний центр МВС України", True),
+        ("Трипільська теплова електрична станція", True),
+        ("Дніпровська теплоелектроцентраль", True),
+        ("АТ Хмельницькобленерго", True),
+        ("Ukraine's defense-industrial complex", True),
         ("Вище професійне училище залізничного транспорту", False),
+        ("Управління цивільного захисту міської ради", False),
         ("Управління освіти міської ради", False),
         ("Департамент освіти обласної військової адміністрації", False),
         ("Ліцей № 12 Київської міської ради", False),
@@ -499,6 +511,8 @@ def test_only_frontline_hospitals_are_hidden():
     assert is_frontline_hospital("Міська клінічна лікарня", "Донецька область")
     assert not is_frontline_hospital("Міська клінічна лікарня", "Львівська область")
     assert not is_frontline_hospital("Ліцей № 5", "Харківська область")
+    assert is_frontline_hospital("Комунальне некомерційне підприємство «Онкоцентр»", "Харківська область")
+    assert is_frontline_hospital("Міська поліклініка № 8", "Харківська область")
 
 
 @pytest.mark.parametrize(
@@ -594,3 +608,51 @@ def test_hidden_purchase_disappears_from_buyers(tmp_path):
     store = filled_store(tmp_path, [50.0 + i % 5 for i in range(300)] + [140.0])
     data = build(store, hidden={"UA-t300"})
     assert "UA-t300" not in json.dumps(data["buyers"], ensure_ascii=False)
+
+
+def test_price_that_failed_contract_check_is_not_shown_as_ordinary(tmp_path):
+    store = filled_store(tmp_path, [50.0 + i % 5 for i in range(300)])
+    data = build(store)
+    row = next(p for b in data["buyers"]["buyers"] for p in b["prices"] if p["code"] == "UA-t007")
+    found = finish(data["buyers"], [], {p["id"] for b in data["buyers"]["buyers"] for p in b["prices"]})
+    assert row["check"] is False
+    assert all(not prices for *_, prices in found["buyers"])
+
+
+def test_buyer_is_one_despite_letter_case_and_quotes(tmp_path):
+    store = filled_store(tmp_path, [50.0 + i % 5 for i in range(300)])
+    names = store.items["entity"].to_numpy(copy=True)
+    names[0], names[40], names[80] = "ЛІЦЕЙ 0", "«Ліцей» 0", "Лiцей 0"  # остання — з латинською «i»
+    store.items["entity"] = names
+    found = {b["name"] for b in build(store)["buyers"]["buyers"]}
+    assert len(found) == 40 and "Ліцей 0" in found
+
+
+def words(text: str) -> frozenset[str]:
+    return keywords(text, text.lower())
+
+
+def test_meat_without_cut_is_too_vague():
+    for text in ("Курятина", "М'ясо куряче охолоджене", "Свинина", "М'ясо свинини"):
+        assert not words(text), text
+    for text in ("Філе куряче", "Стегно куряче", "Свинина лопатка"):
+        assert words(text), text
+
+
+def test_bulk_and_packed_butter_differ_but_sugar_does_not():
+    assert words("Масло солодковершкове вагове") != words("Масло солодковершкове фасоване")
+    assert words("Цукор ваговий") == words("Цукор фасований")
+
+
+async def test_day_with_food_tenders_but_no_items_is_not_accepted(monkeypatch):
+    class Client:
+        async def feed(self, *_, **__):
+            yield SimpleNamespace(entries=[SimpleNamespace(id=str(i), status="complete") for i in range(40)])
+
+        async def get_tenders(self, ids):
+            return [{} for _ in ids]
+
+    monkeypatch.setattr(collect_mod, "matches_filter", lambda *_: True)
+    monkeypatch.setattr(collect_mod, "tender_rows", lambda *_: [])
+    with pytest.raises(collect_mod.DayFailedError):
+        await collect_mod.collect_day(Client(), DAY, ["15"])

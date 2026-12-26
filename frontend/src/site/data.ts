@@ -1,3 +1,5 @@
+import { matcher, searchText } from './search'
+
 export type Peer = { description: string; entity: string; code: string; price: number; date: string }
 
 /** Розподіл цін: скільки замовників у кожному з рівних проміжків між from і to. */
@@ -102,23 +104,42 @@ export const queryWords = (query: string) =>
       return w.length === 4 ? w.replace(/[аеєиіїоуюя]$/, '') : w
     })
 
+/** Побутові назви, яких немає в описах закупівель. */
+const KITCHEN: [RegExp, RegExp][] = [
+  [/^гречк|^гречнев/, /греч/],
+  [/^кур(к|ок|иц|ин)/, /(?<!\p{L})(кур(к[аиу](?!м)|яч|ят|ин)|філе кур|стегно кур)/u],
+  [/^вівсянк/, /вівсян/],
+  [/^перловк/, /перлов/],
+  [/^манк/, /манн/],
+  [/^пшонк/, /пшон/],
+  [/^сол[іь]?$/, /(?<!\p{L})сіль/u],
+]
+
 /** Товари, у назві яких є всі слова запиту; ті, що починаються із запиту, – перші. */
 export function findProducts(products: Product[], query: string): Product[] {
   const words = queryWords(query)
   if (!words.length) return products
-  const starts = (p: Product) => (fold(p.name).startsWith(words[0]) ? 0 : 1)
-  return products.filter((p) => words.every((w) => fold(p.name).includes(w))).sort((a, b) => starts(a) - starts(b))
+  const search = (all: string[]) => {
+    const tests = all.map((w) => KITCHEN.find(([re]) => re.test(w))?.[1] ?? { test: (name: string) => name.includes(w) })
+    const starts = (p: Product) => (fold(p.name).startsWith(all[0]) ? 0 : ` ${fold(p.name)}`.includes(` ${all[0]}`) ? 1 : 2)
+    return products.filter((p) => tests.every((t) => t.test(fold(p.name)))).sort((a, b) => starts(a) - starts(b))
+  }
+  const found = search(words)
+  // «масло 82,5%»: такої жирності в довіднику немає, але масло є
+  const named = words.filter((w) => !/\d/.test(w))
+  return found.length || !named.length ? found : search(named)
 }
 
 export function select(items: Anomaly[], f: Filters, today = ''): Anomaly[] {
   const since = f.days && today ? new Date(Date.parse(today) - (f.days - 1) * 86_400_000).toISOString().slice(0, 10) : ''
   const words = queryWords(f.query)
+  const m = matcher(f.query)
   const found = items.filter((a) => {
     if (f.region && a.region !== f.region) return false
     if (f.category && a.category !== f.category) return false
     if (a.date < since) return false
     const text = fold(`${a.description} ${a.entity} ${a.code}`)
-    return words.every((w) => text.includes(w))
+    return words.every((w) => text.includes(w)) || Boolean(m?.test(searchText(a.description, a.entity, a.region)))
   })
   const by: Record<Sort, (a: Anomaly, b: Anomaly) => number> = {
     diff: (a, b) => b.diff - a.diff,
@@ -151,7 +172,7 @@ export const place = (c: Chart, price: number) => Math.min(100, Math.max(0, (100
 
 /** Додатне число, як його пишуть люди: «1 234,50»; інакше undefined. */
 export function parseNumber(text: string): number | undefined {
-  const clean = text.replace(/\s/g, '').replace(',', '.')
+  const clean = text.replace(/\s|грн\.?|₴/gi, '').replace(',', '.')
   const n = /^\d*\.?\d+$|^\d+\.$/.test(clean) ? Number(clean) : 0
   return n > 0 ? n : undefined
 }
@@ -196,6 +217,13 @@ export function splitPack(query: string): { text: string; pack?: Pack } {
   return { text: query.replace(m[0], ' ').trim(), pack: { size: m[1], small } }
 }
 
+/** Форма слова після числа: 1 ціну, 2 ціни, 5 цін. */
+export function plural(n: number, one: string, few: string, many: string) {
+  const [d, h] = [n % 10, n % 100]
+  if (d === 1 && h !== 11) return one
+  return d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many
+}
+
 /** «у 2,5 раза», «у 2 рази», «у 5 разів». */
 export function times(ratio: number): string {
   const n = Math.round(ratio * 10) / 10
@@ -212,7 +240,7 @@ export const productHash = (name: string) => `#p=${encodeURIComponent(name)}`
 export function route(hash: string): Route {
   let id: string
   try {
-    id = decodeURIComponent(hash.replace(/^#/, ''))
+    id = decodeURIComponent(hash.replace(/^#/, '').replace(/%(?![0-9a-f]{2})/gi, '%25')) // «2,5%» могли вписати вручну
   } catch {
     return { view: 'check' } // пошкоджене посилання
   }

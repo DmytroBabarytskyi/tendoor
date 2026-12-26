@@ -35,6 +35,7 @@ MAX_AGE_DAYS = 180  # давно оголошені тендери, змінен
 MAX_ERROR_SHARE = 0.02
 MAX_FAILED_DAYS = 3  # стільки невдалих діб за запуск означають, що API недоступний
 BATCH = 200
+MIN_FOOD_TENDERS = 30  # стільки закупівель продуктів без жодної позиції — змінився формат даних
 
 # код одиниці → (базова одиниця, множник); решта одиниць — самі собі базові (як у довіднику unit БД)
 UNIT_FACTORS = {
@@ -117,7 +118,7 @@ async def collect_day(client: ProzorroClient, day: date, prefixes: list[str]) ->
     ids: dict[str, None] = {}
     async for page in client.feed(start, until, limit=1000, opt_fields="status"):
         ids |= dict.fromkeys(e.id for e in page.entries if e.status == "complete")
-    todo, rows, errors = list(ids), [], 0
+    todo, rows, errors, food = list(ids), [], 0, 0
     for i in range(0, len(todo), BATCH):
         batch = todo[i : i + BATCH]
         for tender_id, doc in zip(batch, await client.get_tenders(batch), strict=True):
@@ -125,6 +126,7 @@ async def collect_day(client: ProzorroClient, day: date, prefixes: list[str]) ->
                 log.warning("Тендер %s не завантажено: %s", tender_id, doc)
                 errors += 1
             elif matches_filter(doc, prefixes, []):
+                food += 1
                 try:
                     rows += tender_rows(doc, day, prefixes)
                 except Exception:
@@ -132,6 +134,8 @@ async def collect_day(client: ProzorroClient, day: date, prefixes: list[str]) ->
                     errors += 1
         if errors > max(5, MAX_ERROR_SHARE * len(todo)):
             raise DayFailedError(f"{errors} помилок на {i + len(batch)} тендерів")
+    if food >= MIN_FOOD_TENDERS and not rows:
+        raise DayFailedError(f"{food} закупівель продуктів, але жодної придатної позиції")
     return rows, set(todo), {"tenders": len(todo), "items": len(rows), "errors": errors}
 
 

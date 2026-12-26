@@ -11,6 +11,7 @@ import { SITE } from './config'
 import { CATEGORIES, NO_FILTERS, UNIT_DOUBT_RATIO, isSiteData, route, select, staleDays, type Filters, type SiteData, type Sort, type View } from './data'
 import BuyerPrices from './BuyerPrices'
 import FullVersion from './FullVersion'
+import { announceScreen } from './screen'
 import TypicalPrices from './TypicalPrices'
 
 const PAGE = 25
@@ -42,6 +43,7 @@ export default function SiteApp() {
     const target = id && document.getElementById(id)
     if (target) target.scrollIntoView()
     else scrollTo(0, 0)
+    if (ready && !target) announceScreen()
   }, [view, id, product, buyer, ready])
 
   return (
@@ -282,7 +284,7 @@ function About() {
     </a>
   )
   return (
-    <section id="about">
+    <section>
       <h1 className="text-3xl leading-tight font-semibold sm:text-4xl">Як це працює</h1>
       <p className="mt-4 max-w-3xl border-l-2 border-primary pl-4">
         Це автоматичне порівняння відкритих даних. Ціну в кожному записі звірено з договором у Prozorro, але вручну записи не переглядаються.
@@ -308,8 +310,8 @@ function About() {
         </Topic>
         <Topic title="Ціни одного закладу">
           <p>
-            На екрані «Мій заклад» видно всі ціни, які можна порівняти: звичайні, вищі й нижчі. Ціни, що дуже відрізняються, показуємо там лише
-            після звірки з чинним договором. Заклади розрізняємо за назвою та областю.
+            На екрані «Мій заклад» видно всі ціни, які можна порівняти: звичайні, вищі й нижчі. Ціни, що відрізняються від звичайних у 1,5 раза й більше, показуємо там
+            лише після звірки з чинним договором. Заклади розрізняємо за назвою та областю.
           </p>
         </Topic>
         <Topic title="Чому ціни відрізняються">

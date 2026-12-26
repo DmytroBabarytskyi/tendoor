@@ -1,14 +1,17 @@
-import { ArrowLeft, ChevronRight, ExternalLink, Search } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { ArrowLeft, Check, ChevronRight, ExternalLink, Mail, Search, Share2 } from 'lucide-react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { date, int, money, unitShort } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { buyerHash, findBuyer, isBuyerData, levelOf, searchBuyers, type Buyer, type BuyerData, type Level } from './buyers'
-import { prozorroUrl, times, type Anomaly } from './data'
+import { buyerHash, buyerLines, findBuyer, indexBuyers, isBuyerData, searchBuyers, type Buyer, type BuyerData, type Level, type Line } from './buyers'
+import { SITE } from './config'
+import { plural, prozorroUrl, times, type Anomaly } from './data'
+import { announceScreen } from './screen'
 
 const PAGE = 20
 const link = 'text-primary underline-offset-4 hover:underline'
+const NOTHING = { found: [], elsewhere: false }
 
 /** Усі порівнювані ціни одного закладу. Дані великі, тож завантажуються лише тут. */
 export default function BuyerPrices({ anomalies, days, selected }: { anomalies: Anomaly[]; days: number; selected?: string }) {
@@ -24,8 +27,10 @@ export default function BuyerPrices({ anomalies, days, selected }: { anomalies: 
       .catch(() => setFailed(true))
   }, [])
 
-  const ready = query.trim().length > 1
-  const found = useMemo(() => (data && ready ? searchBuyers(data.buyers, query) : []), [data, query, ready])
+  const search = useDeferredValue(query) // друк у полі не чекає на пошук
+  const ready = search.trim().length > 1
+  const index = useMemo(() => (data ? indexBuyers(data.buyers) : []), [data])
+  const { found, elsewhere } = useMemo(() => (ready ? searchBuyers(index, search) : NOTHING), [index, search, ready])
   const buyer = selected && data ? findBuyer(data.buyers, selected) : undefined
 
   if (failed) return <p className="rounded-lg border bg-card p-6">Не вдалося завантажити дані. Оновіть сторінку трохи пізніше.</p>
@@ -35,7 +40,7 @@ export default function BuyerPrices({ anomalies, days, selected }: { anomalies: 
         Завантаження…
       </p>
     )
-  if (buyer && data) return <Card buyer={buyer} data={data} days={days} anomalies={anomalies} />
+  if (buyer && data) return <Card key={selected} buyer={buyer} data={data} days={days} anomalies={anomalies} />
 
   return (
     <>
@@ -55,16 +60,20 @@ export default function BuyerPrices({ anomalies, days, selected }: { anomalies: 
           className="h-14 border-foreground/50 bg-card pl-12 text-lg md:text-lg"
         />
       </label>
-      {selected && <p className="mt-4 text-sm">За останні {days} днів закупівель цього закладу немає. Пошукайте інший.</p>}
+      {selected && <p className="mt-4 text-sm">За останні {days} днів порівнюваних закупівель цього закладу немає. Пошукайте інший.</p>}
       <p className="mt-3 text-sm text-muted-foreground" role="status">
         {!ready ? 'Продукти для школи чи садочка часто купує відділ освіти громади. Не знайшли заклад – шукайте відділ освіти.' : !data ? 'Завантаження…' : `Знайдено: ${int(found.length)}`}
       </p>
+      {elsewhere && <p className="mt-3 rounded-lg border bg-card p-4">Саме в цьому місті такого закладу не знайшли. Ось схожі в області:</p>}
       {ready && data && found.length === 0 && (
         <div className="mt-3 space-y-3 rounded-xl border bg-card p-6">
-          <p className="font-medium">Такого закладу в даних за {days} днів немає.</p>
+          <p className="font-medium">Не знайшли такого закладу.</p>
           <p className="text-muted-foreground">
-            Продукти для нього може купувати відділ освіти громади. Спробуйте «відділ освіти» і назву міста чи громади або лише назву міста.
-            Військових, рятувальників і лікарні прифронтових областей ми не показуємо.
+            Перевірте назву або введіть лише місто чи громаду. Продукти для школи чи садочка може купувати відділ освіти: спробуйте «відділ
+            освіти» й назву громади.
+          </p>
+          <p className="text-muted-foreground">
+            Тут лише закупівлі продуктів за {days} днів. Військових, рятувальників і лікарні прифронтових областей не показуємо.
           </p>
         </div>
       )}
@@ -95,25 +104,19 @@ export default function BuyerPrices({ anomalies, days, selected }: { anomalies: 
   )
 }
 
-type Line = { key: string; name: string; unit: string; vat: boolean; price: number; median: number; low: number; high: number; date: string; code: string; record?: string; level: Level }
-
-const ORDER: Record<Level, number> = { above: 0, usual: 1, below: 2 }
+const LEVELS: [Level, string][] = [
+  ['usual', 'звичайних'],
+  ['above', 'вищих'],
+  ['below', 'нижчих'],
+]
 
 function Card({ buyer, data, days, anomalies }: { buyer: Buyer; data: BuyerData; days: number; anomalies: Anomaly[] }) {
-  const [name, region, total, hidden, prices] = buyer
-  const lines = useMemo(() => {
-    const own: Line[] = prices.map(([i, price, day, code, record]) => {
-      const p = data.products[i]
-      return { ...p, key: `${i}-${price}`, price, date: day, code, record, level: levelOf(price, p) }
-    })
-    const known = new Set(prices.map((p) => p[4]))
-    // решта записів закладу зі списку вищих цін, щоб обидва екрани показували те саме
-    const rest = anomalies
-      .filter((a) => a.entity === name && a.region === region && !known.has(a.id))
-      .map((a): Line => ({ ...a, key: a.id, name: a.description, record: a.id, level: 'above' }))
-    return [...own, ...rest].sort((a, b) => ORDER[a.level] - ORDER[b.level] || b.price / b.median - a.price / a.median)
-  }, [prices, data, anomalies, name, region])
-  const count = (level: Level) => lines.filter((l) => l.level === level).length
+  const [name, region, total, hidden] = buyer
+  const lines = useMemo(() => buyerLines(buyer, data.products, anomalies), [buyer, data, anomalies])
+  const of = (level: Level) => lines.filter((l) => l.level === level)
+  const [above, usual, below] = [of('above'), of('usual'), of('below')]
+  const counts = { above: above.length, usual: usual.length, below: below.length }
+  useEffect(announceScreen, [])
 
   return (
     <>
@@ -127,30 +130,82 @@ function Card({ buyer, data, days, anomalies }: { buyer: Buyer; data: BuyerData;
         <>
           <h2 className="mt-5 font-medium">Ціни закладу порівняно з іншими</h2>
           <dl className="mt-2 grid grid-cols-3 gap-2 text-center sm:gap-3">
-            {([['usual', 'звичайних'], ['above', 'вищих'], ['below', 'нижчих']] as const).map(([level, title]) => (
+            {LEVELS.map(([level, title]) => (
               <div key={level} className="flex flex-col-reverse rounded-xl border bg-card px-2 py-3">
                 <dt className="text-sm text-muted-foreground">{title}</dt>
-                <dd className={cn('text-2xl font-semibold tabular', level === 'above' && count(level) > 0 && 'text-primary')}>{count(level)}</dd>
+                <dd className={cn('text-2xl font-semibold tabular', level === 'above' && counts.above > 0 && 'text-primary')}>{counts[level]}</dd>
               </div>
             ))}
           </dl>
-          <ul className="mt-4 overflow-hidden rounded-xl border bg-card">
-            {lines.map((l) => (
-              <Row key={l.key} l={l} />
-            ))}
-          </ul>
+          <p className="mt-3 text-sm">Вища ціна не є доказом порушення: якість, фасування й доставка можуть відрізнятися.</p>
+          <Actions buyer={buyer} counts={counts} />
+          {above.length > 0 && <Lines lines={above} />}
+          <Group title="Звичайні ціни" lines={usual} open={!above.length} />
+          <Group title="Нижчі ціни" lines={below} open={!above.length && !usual.length} />
         </>
       ) : (
         <p className="mt-5 rounded-xl border bg-card p-6">Порівняти поки нічого: таких самих товарів надто мало в інших замовників або їхні описи надто загальні.</p>
       )}
       <div className="mt-4 space-y-2 text-sm text-muted-foreground">
-        {hidden > 0 && <p>Ще {int(hidden)} цін не показуємо: вони дуже відрізняються від звичайних, і без звірки з договором це може бути помилка в даних.</p>}
+        {hidden > 0 && (
+          <p>
+            Ще {int(hidden)} {plural(hidden, 'ціну', 'ціни', 'цін')} не показуємо: різниця зі звичайною велика, і без звірки з договором це може бути помилка в
+            даних.
+          </p>
+        )}
         <p>
-          Усього товарів у закупівлях за {days} днів: {int(total)}. Порівнюємо лише ті, які з таким самим описом купують щонайменше 8 замовників.
+          Усього товарів у закупівлях продуктів за {days} днів: {int(total)}. Порівнюємо лише ті, які з таким самим описом купують щонайменше 8
+          замовників. З чинним договором звірено ціни з посиланням «Докладніше»; решту взято з даних закупівлі.
         </p>
-        <p>Вища ціна не є доказом порушення: ми не знаємо про якість, фасування й доставку. Перш ніж робити висновки, перегляньте документи в Prozorro.</p>
       </div>
     </>
+  )
+}
+
+function Lines({ lines }: { lines: Line[] }) {
+  return (
+    <ul className="mt-3 overflow-hidden rounded-xl border bg-card">
+      {lines.map((l) => (
+        <Row key={l.key} l={l} />
+      ))}
+    </ul>
+  )
+}
+
+function Group({ title, lines, open }: { title: string; lines: Line[]; open: boolean }) {
+  if (!lines.length) return null
+  return (
+    <details className="mt-3" open={open || undefined}>
+      <summary className="flex min-h-11 cursor-pointer items-center font-medium">
+        {title} ({lines.length})
+      </summary>
+      <Lines lines={lines} />
+    </details>
+  )
+}
+
+const actionClass = 'inline-flex min-h-11 items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline'
+
+function Actions({ buyer, counts }: { buyer: Buyer; counts: Record<Level, number> }) {
+  const [copied, setCopied] = useState(false)
+  const url = `${location.origin}${location.pathname}${buyerHash(buyer)}`
+  const text = `Ціни на продукти: ${buyer[0]}. Звичайних – ${counts.usual}, вищих – ${counts.above}, нижчих – ${counts.below}. Вища ціна не є доказом порушення.`
+  const mail = `mailto:${SITE.contactEmail}?subject=${encodeURIComponent('Tendoor: пояснення закладу')}&body=${encodeURIComponent(`Заклад: ${buyer[0]}\n${url}\n\n`)}`
+  const share = () => {
+    // на телефоні – меню «Поділитися», на комп'ютері – копіювання; скасування нічого не змінює
+    if (navigator.share) navigator.share({ text, url }).catch(() => undefined)
+    else navigator.clipboard?.writeText(`${text}\n${url}`).then(() => setCopied(true), () => setCopied(false))
+  }
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-x-6">
+      <button type="button" className={actionClass} onClick={share}>
+        {copied ? <Check className="size-4" /> : <Share2 className="size-4" />}
+        <span aria-live="polite">{copied ? 'Скопійовано' : 'Поділитися'}</span>
+      </button>
+      <a href={mail} className={actionClass}>
+        <Mail className="size-4" /> Це ваш заклад? Надіслати пояснення
+      </a>
+    </div>
   )
 }
 
@@ -169,17 +224,18 @@ function Row({ l }: { l: Line }) {
       <p className={cn('text-sm tabular', l.level === 'above' ? 'font-medium text-primary' : 'text-muted-foreground')}>
         {l.level === 'above' && (ratio >= 1.1 ? `${times(ratio)} вище за ${usual}` : `трохи вище за ${usual}`)}
         {l.level === 'below' && `нижче за ${usual}`}
-        {l.level === 'usual' && `звичайна ціна: більшість платить від ${money(l.low)} до ${money(l.high)} грн`}
+        {l.level === 'usual' && `більшість платить від ${money(l.low)} до ${money(l.high)} грн`}
       </p>
+      {l.doubt && <p className="text-sm">Можлива помилка в даних: ціну за упаковку могли вказати як ціну за {unit}.</p>}
       <p className="flex flex-wrap items-center gap-x-5 text-sm text-muted-foreground tabular">
         <span>
           {date(l.date)}, {l.vat ? 'з ПДВ' : 'без ПДВ'}
         </span>
-        <a href={prozorroUrl(l.code)} target="_blank" rel="noreferrer" className={cn(link, 'inline-flex min-h-9 items-center gap-1')}>
+        <a href={prozorroUrl(l.code)} target="_blank" rel="noreferrer" className={cn(link, 'inline-flex min-h-11 items-center gap-1')}>
           Prozorro <ExternalLink className="size-3.5" />
         </a>
         {l.record && (
-          <a href={`#${encodeURIComponent(l.record)}`} className={cn(link, 'inline-flex min-h-9 items-center')}>
+          <a href={`#${encodeURIComponent(l.record)}`} className={cn(link, 'inline-flex min-h-11 items-center')}>
             Докладніше
           </a>
         )}
