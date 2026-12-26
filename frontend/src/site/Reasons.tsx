@@ -13,12 +13,9 @@ export default function Reasons({ score, factors }: { score: number; factors: Fa
   const max = Math.max(1, ...factors.map((f) => Math.abs(f.points)))
   return (
     <div>
-      <h3 className="text-base font-semibold">
-        Чому запис тут: бал незвичності <span className="tabular">{score}</span> зі 100
-      </h3>
-      <p className="mt-1 max-w-prose text-muted-foreground">
-        Бал показує, наскільки ціна виділяється серед схожих. Його рахує модель; це не ймовірність порушення. Нижче – що підняло (+) або
-        знизило (−) бал.
+      <p className="max-w-prose">
+        Модель оцінила, наскільки ціна виділяється серед схожих: <strong className="tabular">{score} зі 100</strong>. Це не ймовірність порушення.
+        Нижче – що підняло (+) або знизило (−) оцінку.
       </p>
       <ul className="mt-3 max-w-xl space-y-2">
         {factors.map((f) => (

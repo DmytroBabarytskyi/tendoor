@@ -1,31 +1,32 @@
-import { Download, Heart, Moon, Search, Sun } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ArrowRight, Download, Heart, Moon, Search, Sun } from 'lucide-react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Logo from '@/components/Logo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { date, int, unitShort } from '@/lib/format'
+import { date, int } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/theme/context'
 import AnomalyRow from './AnomalyRow'
 import { SITE } from './config'
-import { CATEGORIES, NO_FILTERS, UNIT_DOUBT_RATIO, isSiteData, select, staleDays, type Filters, type SiteData, type Sort } from './data'
+import { CATEGORIES, NO_FILTERS, UNIT_DOUBT_RATIO, isSiteData, route, select, staleDays, type Filters, type SiteData, type Sort, type View } from './data'
+import FullVersion from './FullVersion'
 import TypicalPrices from './TypicalPrices'
 
 const PAGE = 25
 const selectClass =
-  'h-11 min-w-0 rounded-md border border-input bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm'
+  'h-11 w-full min-w-0 rounded-md border border-foreground/50 bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm'
 
-const hashId = () => {
-  try {
-    return decodeURIComponent(location.hash.slice(1))
-  } catch {
-    return '' // пошкоджене посилання
-  }
+const getHash = () => location.hash
+const onHash = (changed: () => void) => {
+  addEventListener('hashchange', changed)
+  return () => removeEventListener('hashchange', changed)
 }
 
 export default function SiteApp() {
   const [data, setData] = useState<SiteData | null>(null)
   const [failed, setFailed] = useState(false)
+  const hash = useSyncExternalStore(onHash, getHash)
+  const { view, id, product } = useMemo(() => route(hash), [hash])
 
   useEffect(() => {
     // no-cache: браузер щоразу звіряє версію, тож нові дані видно одразу після оновлення
@@ -35,70 +36,78 @@ export default function SiteApp() {
       .catch(() => setFailed(true))
   }, [])
 
+  const ready = Boolean(data) || view === 'about' || view === 'full'
+  useEffect(() => {
+    const target = id && document.getElementById(id)
+    if (target) target.scrollIntoView()
+    else scrollTo(0, 0)
+  }, [view, id, product, ready])
+
   return (
-    <div className="mx-auto max-w-5xl px-4 sm:px-6">
-      <Header />
-      <main>
-        <section className="py-8 sm:py-12">
-          <h1 className="max-w-3xl text-3xl leading-tight font-semibold text-balance sm:text-4xl">
-            Ціни на продукти в публічних закупівлях
-          </h1>
-          <p className="mt-4 max-w-2xl text-muted-foreground sm:text-lg">
-            Дізнайтеся, за скільки школи, лікарні та громади купують продукти. Tendoor автоматично порівнює ціни в договорах із Prozorro.
-          </p>
-          {data && <Freshness data={data} />}
-          {data && (
-            <p className="mt-2 flex flex-wrap gap-x-6">
-              <a href="#typical" className={cn(link, 'inline-flex min-h-11 items-center font-medium')}>
-                Перевірити свою ціну ↓
-              </a>
-              <a href="#records" className={cn(link, 'inline-flex min-h-11 items-center font-medium')}>
-                Знайти свою школу або область ↓
-              </a>
-              <a href="./tendoor.xlsx" download={`tendoor-${data.to}.xlsx`} className={cn(link, 'inline-flex min-h-11 items-center gap-1.5 font-medium')}>
-                <Download className="size-4" /> Завантажити таблицю Excel
-              </a>
-            </p>
-          )}
-        </section>
-        {failed && <p className="rounded-lg border bg-card p-6">Не вдалося завантажити дані. Оновіть сторінку трохи пізніше.</p>}
-        {!data && !failed && (
+    <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-4 sm:px-6">
+      <Header view={view} />
+      <main className="flex-1 py-6 sm:py-10">
+        {view === 'about' && <About />}
+        {view === 'full' && <FullVersion />}
+        {!ready && failed && <p className="rounded-lg border bg-card p-6">Не вдалося завантажити дані. Оновіть сторінку трохи пізніше.</p>}
+        {!ready && !failed && (
           <p className="p-6 text-muted-foreground" role="status">
             Завантаження…
           </p>
         )}
-        {data && (
-          <>
-            <TypicalPrices products={data.typical} />
-            <h2 id="records" className="mt-14 scroll-mt-4 text-2xl font-semibold">Ціни, помітно вищі за звичайні</h2>
-            <Disclaimer className="mt-4 mb-6" />
-            <Browser data={data} />
-          </>
+        {data && view === 'check' && (
+          <div className="mx-auto max-w-2xl">
+            <TypicalPrices products={data.typical} selected={product} />
+            {!product && (
+              <a href="#records" className="mt-8 flex min-h-14 items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 font-medium hover:bg-accent/40">
+                Подивитися вищі ціни у своїй області
+                <ArrowRight className="size-5 shrink-0 text-primary" />
+              </a>
+            )}
+            <Freshness data={data} />
+          </div>
         )}
-        <About />
+        {/* key: посилання на інший запис відкриває його в новому списку */}
+        {data && view === 'records' && <Records key={id ?? ''} data={data} linkedId={id} />}
       </main>
       <Footer />
     </div>
   )
 }
 
-function Header() {
+const TABS: { view: View; title: string }[] = [
+  { view: 'check', title: 'Моя ціна' },
+  { view: 'records', title: 'Вищі ціни' },
+  { view: 'about', title: 'Про сайт' },
+  { view: 'full', title: 'Повна версія' },
+]
+
+function Header({ view }: { view: View }) {
   const { resolved, setTheme } = useTheme()
   const dark = resolved === 'dark'
   return (
-    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b py-4">
-      <Logo subtitle={false} />
-      <div className="flex items-center gap-1">
-        <Button asChild variant="ghost" size="sm" className="h-11">
-          <a href="#about">Як це працює</a>
-        </Button>
-        <Button asChild variant="ghost" size="sm" className="h-11 max-sm:hidden">
-          <a href="#fix">Повідомити про неточність</a>
-        </Button>
-        <Button variant="ghost" size="icon" className="size-11" onClick={() => setTheme(dark ? 'light' : 'dark')} aria-label={dark ? 'Світла тема' : 'Темна тема'}>
-          {dark ? <Sun /> : <Moon />}
-        </Button>
-      </div>
+    <header className="flex flex-wrap items-center justify-between gap-x-6 border-b pt-3">
+      <a href="#check" className="pb-3" aria-label="Tendoor, на початок">
+        <Logo subtitle={false} />
+      </a>
+      <Button variant="ghost" size="icon" className="mb-3 size-11 sm:order-last" onClick={() => setTheme(dark ? 'light' : 'dark')} aria-label={dark ? 'Світла тема' : 'Темна тема'}>
+        {dark ? <Sun /> : <Moon />}
+      </Button>
+      <nav aria-label="Розділи" className="-mb-px flex w-full justify-between gap-3 overflow-x-auto sm:ml-auto sm:w-auto sm:gap-7">
+        {TABS.map((t) => (
+          <a
+            key={t.view}
+            href={`#${t.view}`}
+            aria-current={t.view === view ? 'page' : undefined}
+            className={cn(
+              'flex min-h-12 items-center border-b-2 text-[0.9375rem] font-medium whitespace-nowrap',
+              t.view === view ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {t.title}
+          </a>
+        ))}
+      </nav>
     </header>
   )
 }
@@ -107,15 +116,15 @@ function Freshness({ data }: { data: SiteData }) {
   const [now] = useState(() => new Date())
   const stale = staleDays(data.to, now)
   return (
-    <p className="mt-4 text-sm text-muted-foreground tabular">
-      {int(data.items)} товарів у закупівлях, завершених з {date(data.from)} до {date(data.to)}.
+    <p className="mt-6 text-sm text-muted-foreground tabular">
+      Дані Prozorro: {int(data.items)} товарів у закупівлях з {date(data.from)} до {date(data.to)}.
       {stale > 3 && <strong className="ml-1 font-medium text-warning">Дані не оновлювалися {stale} дн.</strong>}
     </p>
   )
 }
 
-function Browser({ data }: { data: SiteData }) {
-  const linked = useMemo(() => data.anomalies.find((a) => a.id === hashId()), [data])
+function Records({ data, linkedId }: { data: SiteData; linkedId?: string }) {
+  const linked = useMemo(() => data.anomalies.find((a) => a.id === linkedId), [data, linkedId])
   const [filters, setFilters] = useState(NO_FILTERS)
   const [openId, setOpenId] = useState<string | null>(linked?.id ?? null)
   const [limit, setLimit] = useState(PAGE)
@@ -127,14 +136,8 @@ function Browser({ data }: { data: SiteData }) {
   const linkedIndex = linked ? found.indexOf(linked) : -1
   const visible = found.slice(0, Math.max(limit, linkedIndex + 1))
   const regions = useMemo(() => [...new Set(data.anomalies.map((a) => a.region).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'uk')), [data])
-
   const categories = useMemo(() => [...new Set(data.anomalies.map((a) => a.category))].sort(), [data])
-  const filtered = Boolean(filters.query || filters.region || filters.category || filters.unit || filters.days)
-
-  useEffect(() => {
-    // розділи #about і #fix опиняються на місці лише після завантаження даних
-    document.getElementById(hashId())?.scrollIntoView()
-  }, [linked])
+  const extra = Number(Boolean(filters.category)) + Number(filters.days > 0)
 
   const update = (part: Partial<Filters>) => {
     setFilters((f) => ({ ...f, ...part }))
@@ -143,84 +146,88 @@ function Browser({ data }: { data: SiteData }) {
   const toggle = (id: string) => {
     const next = openId === id ? null : id
     setOpenId(next)
-    history.replaceState(null, '', next ? `#${encodeURIComponent(next)}` : location.pathname + location.search)
+    history.replaceState(null, '', next ? `#${encodeURIComponent(next)}` : '#records')
   }
 
   return (
-    <section aria-label="Порівняння цін">
-      <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center">
-        <label className="relative col-span-2 min-w-56 flex-1">
+    <>
+      <h1 className="text-3xl leading-tight font-semibold text-balance sm:text-4xl">Де ціни вищі за звичайні</h1>
+      <p className="mt-2 max-w-2xl text-muted-foreground">
+        Договори за {data.days} днів, де продукт коштує щонайменше в 1,5 раза дорожче, ніж в інших. Вища ціна не є доказом порушення: перш ніж
+        робити висновки, перегляньте документи в Prozorro.
+      </p>
+      {linkedId && !linked && <p className="mt-4 rounded-lg border bg-card p-4">Цього запису вже немає: він старший за {data.days} днів або його прибрано.</p>}
+
+      <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-[minmax(0,1fr)_14rem_12rem]">
+        <label className="relative col-span-2 md:col-span-1">
           <span className="sr-only">Пошук</span>
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            value={filters.query}
-            onChange={(e) => update({ query: e.target.value })}
-            placeholder="Продукт, заклад або номер"
-            className="h-11 bg-card pl-9"
-          />
+          <Input type="search" value={filters.query} onChange={(e) => update({ query: e.target.value })} placeholder="Продукт, заклад або місто" className="h-11 border-foreground/50 bg-card pl-9" />
         </label>
-        <select aria-label="Область" value={filters.region} onChange={(e) => update({ region: e.target.value })} className={cn(selectClass, 'max-w-full')}>
+        <select aria-label="Область" value={filters.region} onChange={(e) => update({ region: e.target.value })} className={selectClass}>
           <option value="">Уся Україна</option>
           {regions.map((r) => (
             <option key={r}>{r}</option>
           ))}
         </select>
-        <select aria-label="Продукти" value={filters.category} onChange={(e) => update({ category: e.target.value })} className={cn(selectClass, 'max-w-full')}>
-          <option value="">Усі продукти</option>
-          {categories.map((c) => (
-            <option key={c} value={c}>
-              {CATEGORIES[c] ?? `ДК ${c}`}
-            </option>
-          ))}
-        </select>
-        <select aria-label="Період" value={filters.days} onChange={(e) => update({ days: Number(e.target.value) })} className={selectClass}>
-          <option value={0}>Усі {data.days} днів</option>
-          <option value={30}>Останні 30 днів</option>
-          <option value={7}>Останні 7 днів</option>
-        </select>
-        <select aria-label="Одиниця виміру" value={filters.unit} onChange={(e) => update({ unit: e.target.value })} className={selectClass}>
-          <option value="">кг і л</option>
-          {['KGM', 'LTR'].map((u) => (
-            <option key={u} value={u}>
-              лише {unitShort(u)}
-            </option>
-          ))}
-        </select>
-        <select aria-label="Сортування" value={filters.sort} onChange={(e) => update({ sort: e.target.value as Sort })} className={cn(selectClass, 'max-sm:col-span-2')}>
+        <select aria-label="Сортування" value={filters.sort} onChange={(e) => update({ sort: e.target.value as Sort })} className={selectClass}>
+          <option value="diff">Різниця, грн</option>
+          <option value="ratio">Різниця, разів</option>
           <option value="date">Спершу нові</option>
-          <option value="diff">Різниця в грн</option>
-          <option value="ratio">Різниця в разах</option>
-          <option value="score">Бал незвичності</option>
         </select>
+      </div>
+      <details className="mt-1">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary">Ще фільтри{extra > 0 && ` (${extra})`}</summary>
+        <div className="grid grid-cols-1 gap-3 pb-2 sm:grid-cols-[18rem_12rem]">
+          <select aria-label="Продукти" value={filters.category} onChange={(e) => update({ category: e.target.value })} className={selectClass}>
+            <option value="">Усі продукти</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>
+                {CATEGORIES[c] ?? `ДК ${c}`}
+              </option>
+            ))}
+          </select>
+          <select aria-label="Період" value={filters.days} onChange={(e) => update({ days: Number(e.target.value) })} className={selectClass}>
+            <option value={0}>Усі {data.days} днів</option>
+            <option value={30}>Останні 30 днів</option>
+            <option value={7}>Останні 7 днів</option>
+          </select>
+        </div>
+      </details>
+
+      <div className="flex flex-wrap items-center justify-between gap-x-6">
+        <p className="text-sm text-muted-foreground tabular" role="status">
+          Договорів: {int(found.length)}
+          {doubtful.length > 0 && `. Ще ${int(doubtful.length)} з можливою помилкою в даних – унизу`}
+        </p>
+        <a href="./tendoor.xlsx" download={`tendoor-${data.to}.xlsx`} className={cn(link, 'inline-flex min-h-11 items-center gap-1.5 text-sm font-medium')}>
+          <Download className="size-4" /> Завантажити все в Excel
+        </a>
       </div>
 
-      <p className="mt-3 text-sm text-muted-foreground tabular" role="status">
-        Знайдено: {int(all.length)}.
-        {filtered && (
-          <button type="button" className={cn(link, 'mx-2 min-h-11 font-medium')} onClick={() => update({ ...NO_FILTERS, sort: filters.sort })}>
-            Скинути фільтри
-          </button>
-        )}{' '}
-        На шкалі: сіра смуга – більшість цін, риска – звичайна ціна, крапка – ціна в цьому договорі.
-      </p>
-      <div className="mt-2 overflow-hidden rounded-xl border bg-card">
-        {visible.length ? (
-          <ul>
-            {visible.map((a) => (
-              <AnomalyRow key={a.id} a={a} open={openId === a.id} onToggle={() => toggle(a.id)} />
-            ))}
-          </ul>
-        ) : (
-          <p className="p-8 text-center text-muted-foreground">{doubtful.length ? 'Дивіться нижче, у розділі «Можлива помилка в даних». ' : 'У цьому списку такого немає. '}Тут лише ціни, помітно вищі за звичайні, за останні 60 днів. Спробуйте одне слово з назви закладу або села.</p>
-        )}
-      </div>
-      {visible.length < found.length && (
-        <div className="mt-4 text-center">
-          <Button variant="outline" className="h-11" onClick={() => setLimit(visible.length + PAGE)}>
-            Показати ще
+      {visible.length > 0 && (
+        <ul className="overflow-hidden rounded-xl border bg-card">
+          {visible.map((a) => (
+            <AnomalyRow key={a.id} a={a} open={openId === a.id} onToggle={() => toggle(a.id)} />
+          ))}
+        </ul>
+      )}
+      {!all.length && (
+        <div className="space-y-3 rounded-xl border bg-card p-6">
+          <p className="font-medium">У списку вищих цін такого немає.</p>
+          <p className="text-muted-foreground">
+            Це не означає, що всі ціни звичайні: тут лише договори, які вдалося надійно порівняти. Усі закупівлі закладу можна знайти в{' '}
+            <External href="https://prozorro.gov.ua/uk/search/tender">Prozorro</External>.
+          </p>
+          <Button variant="outline" className="h-11" onClick={() => update({ ...NO_FILTERS, sort: filters.sort })}>
+            Показати всі договори
           </Button>
         </div>
+      )}
+      {visible.length < found.length && (
+        <Button variant="outline" className="mt-4 h-11 w-full" onClick={() => setLimit(visible.length + PAGE)}>
+          Показати ще
+        </Button>
       )}
       {doubtful.length > 0 && (
         <details className="mt-8" open={(linked && doubtful.includes(linked)) || !found.length || undefined}>
@@ -235,26 +242,16 @@ function Browser({ data }: { data: SiteData }) {
           </ul>
         </details>
       )}
-    </section>
+    </>
   )
 }
 
 const link = 'text-primary underline-offset-4 hover:underline'
 
-function Disclaimer({ className }: { className?: string }) {
-  return (
-    <p className={cn('max-w-3xl border-l-2 border-primary pl-4 text-sm', className)}>
-      Це автоматичне порівняння відкритих даних. Ціну в кожному записі звірено з договором у Prozorro, але вручну записи не переглядаються.
-      Порівняння не є висновком про порушення, переплату чи чиюсь
-      вину. Перш ніж робити висновки або поширювати, перегляньте документи в Prozorro.
-    </p>
-  )
-}
-
 function Topic({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
   return (
     <div id={id} className="scroll-mt-4">
-      <h3 className="text-lg font-semibold">{title}</h3>
+      <h2 className="text-lg font-semibold">{title}</h2>
       <div className="mt-1.5 space-y-2 text-muted-foreground">{children}</div>
     </div>
   )
@@ -273,8 +270,12 @@ function About() {
     </a>
   )
   return (
-    <section id="about" className="scroll-mt-4 py-14">
-      <h2 className="text-2xl font-semibold">Як це працює</h2>
+    <section id="about">
+      <h1 className="text-3xl leading-tight font-semibold sm:text-4xl">Як це працює</h1>
+      <p className="mt-4 max-w-3xl border-l-2 border-primary pl-4">
+        Це автоматичне порівняння відкритих даних. Ціну в кожному записі звірено з договором у Prozorro, але вручну записи не переглядаються.
+        Порівняння не є висновком про порушення, переплату чи чиюсь вину.
+      </p>
       <div className="mt-6 grid gap-x-10 gap-y-7 md:grid-cols-2">
         <Topic title="Звідки дані">
           <p>
@@ -333,9 +334,12 @@ function Footer() {
           <p className="text-foreground tabular">Сервер коштував {int(SITE.serverCostTotal)} грн (разом)</p>
           <p className="tabular">{int(SITE.serverCostMonthly)} грн у місяць</p>
         </div>
-        <p className="max-w-sm">
-          Незалежний некомерційний проєкт. Не пов’язаний із Prozorro чи державними органами.
-        </p>
+        <div className="max-w-sm">
+          <p>Незалежний некомерційний проєкт. Не пов’язаний із Prozorro чи державними органами.</p>
+          <a href="#fix" className={cn(link, 'inline-flex min-h-11 items-center')}>
+            Повідомити про неточність
+          </a>
+        </div>
         {SITE.donateUrl && (
           <Button asChild>
             <a href={SITE.donateUrl} target="_blank" rel="noreferrer">

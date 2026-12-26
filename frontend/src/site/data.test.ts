@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NO_FILTERS, binOf, checkPrice, findProducts, isSiteData, parseNumber, place, scale, select, shareBelow, staleDays, type Anomaly, type Chart, type ProductPrice } from './data'
+import { NO_FILTERS, binOf, checkPrice, findProducts, isSiteData, parseNumber, place, route, select, shareBelow, splitPack, staleDays, times, type Anomaly, type Chart, type ProductPrice } from './data'
 
 const item = (over: Partial<Anomaly>): Anomaly => ({
   id: '1', code: 'UA-1', description: 'М’ясо яловиче', entity: 'Ліцей №1', region: 'Київська область', date: '2026-12-10',
@@ -20,11 +20,10 @@ describe('select', () => {
     expect(ids({ query: "м'ясо ліцей" })).toEqual(['1'])
     expect(ids({ query: 'хліб' })).toEqual([])
   })
-  it('фільтрує за продуктом, одиницею й періодом', () => {
+  it('фільтрує за продуктом і періодом', () => {
     const more = [...items, item({ id: '3', category: '155', unit: 'LTR', date: '2026-12-13' })]
     const got = (f: object) => select(more, { ...base, ...f }, '2026-12-13').map((a) => a.id)
     expect(got({ category: '155' })).toEqual(['3'])
-    expect(got({ unit: 'KGM' })).toEqual(['2', '1'])
     expect(got({ days: 1 })).toEqual(['3'])
     expect(got({ days: 2 })).toEqual(['2', '3'])
     expect(got({ days: 60 })).toHaveLength(3)
@@ -55,15 +54,6 @@ it('відрізняє зламаний файл даних', () => {
   for (const bad of [null, [], {}, { anomalies: [] }]) expect(isSiteData(bad)).toBe(false)
 })
 
-it('шкала вміщує діапазон і ціну, зберігаючи порядок', () => {
-  const pos = scale(item({}))
-  const all = [80, 100, 120, 300].map(pos)
-  expect(all).toEqual([...all].sort((a, b) => a - b))
-  expect(all[0]).toBeGreaterThan(0)
-  expect(all[3]).toBeLessThan(100)
-  expect(scale(item({ low: 5, high: 5, median: 5, price: 5 }))(5)).toBeCloseTo(50)
-})
-
 it('вік даних рахується від кінця останньої доби', () => {
   expect(staleDays('2026-12-20', new Date('2026-12-21T08:00:00+02:00'))).toBe(0)
   expect(staleDays('2026-12-15', new Date('2026-12-21T08:00:00+02:00'))).toBe(5)
@@ -84,13 +74,35 @@ describe('перевірка власної ціни', () => {
     expect(shareBelow(Array(21).fill(35), 36)).toBe(1)
   })
   it('пояснює, де ціна серед інших', () => {
-    expect([11, 20, 29].map((p) => checkPrice(v, p).level)).toEqual(['below', 'usual', 'above'])
-    expect(checkPrice(v, 20)).toEqual({ level: 'usual', ratio: 1, text: 'Менше платять приблизно 50 зі 100 замовників.' })
-    expect(checkPrice(v, 60).text).toMatch(/^Майже всі/)
-    expect(checkPrice(v, 5).text).toMatch(/^Майже ніхто/)
+    expect([11, 20, 26, 29].map((p) => checkPrice(v, p).level)).toEqual(['below', 'usual', 'upper', 'above'])
+    expect(checkPrice(v, 20)).toEqual({ level: 'usual', text: 'Менше платять приблизно 50 зі 100 замовників.' })
+    expect(checkPrice(v, 45).text).toMatch(/^Майже всі/)
+    expect(checkPrice(v, 9).text).toMatch(/^Майже ніхто/)
+    // ціна за пачку, введена як ціна за кілограм, не «дешевша»: просимо перевірити вагу
+    expect([4, 60].map((p) => checkPrice(v, p).level)).toEqual(['doubt', 'doubt'])
   })
   it('ставить ціну в правильне місце графіка', () => {
     expect([9, 10, 15, 30, 31].map((p) => binOf(chart, p))).toEqual([-1, 0, 1, 3, -1])
     expect([0, 10, 20, 99].map((p) => place(chart, p))).toEqual([0, 0, 50, 100])
   })
+})
+
+it('виділяє фасування із запиту', () => {
+  expect(splitPack('масло 200 г')).toEqual({ text: 'масло', pack: { size: '200', small: true } })
+  expect(splitPack('олія 0,9л')).toEqual({ text: 'олія', pack: { size: '0,9', small: false } })
+  expect(splitPack('1 кг цукру')).toEqual({ text: 'цукру', pack: { size: '1', small: false } })
+  for (const q of ['молоко 2,5%', 'горошок', 'масло 73 гатунок']) expect(splitPack(q)).toEqual({ text: q })
+})
+
+it('відмінює рази', () => {
+  expect([1.5, 2, 2.04, 2.5, 4.96].map(times)).toEqual(['у 1,5 раза', 'у 2 рази', 'у 2 рази', 'у 2,5 раза', 'у 5 разів'])
+})
+
+it('відкриває потрібний екран за адресою', () => {
+  for (const h of ['', '#', '#check', '#typical', '#%E0%A4%A']) expect(route(h)).toEqual({ view: 'check' })
+  expect(route('#records')).toEqual({ view: 'records' })
+  expect(route('#fix')).toEqual({ view: 'about', id: 'fix' })
+  expect(route('#full')).toEqual({ view: 'full' })
+  expect(route('#0a1b-2c')).toEqual({ view: 'records', id: '0a1b-2c' })
+  expect(route('#p=%D0%9C%D0%BE%D0%BB%D0%BE%D0%BA%D0%BE%202%2C5%25')).toEqual({ view: 'check', product: 'Молоко 2,5%' })
 })

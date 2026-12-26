@@ -1,72 +1,124 @@
+import { ArrowLeft } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Input } from '@/components/ui/input'
-import { money, num, unitShort } from '@/lib/format'
+import { money, unitShort } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { UNIT_DOUBT_RATIO, checkPrice, parseNumber, type Product } from './data'
+import { checkPrice, mainPrice, parseNumber, type Pack, type Product } from './data'
 import PriceChart from './PriceChart'
 
-const TITLE = { above: 'Вища, ніж зазвичай', usual: 'У звичайних межах', below: 'Нижча, ніж зазвичай' }
+const SMALL: Record<string, string> = { KGM: 'г', LTR: 'мл' }
+const PACKS: Record<string, Pack[]> = {
+  KGM: [{ size: '1', small: false }, { size: '500', small: true }, { size: '200', small: true }],
+  LTR: [{ size: '1', small: false }, { size: '900', small: true }, { size: '500', small: true }],
+}
+const chip = 'inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
 /** Порівняння власної ціни з цінами інших замовників. Усе рахується в браузері, введене нікуди не надсилається. */
-export default function PriceCheck({ product }: { product: Product }) {
+export default function PriceCheck({ product, initial }: { product: Product; initial?: Pack }) {
   const id = useId()
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useState(() => product.prices.indexOf(mainPrice(product)))
   const [paid, setPaid] = useState('')
-  const [pack, setPack] = useState('1')
+  const [pack, setPack] = useState<Pack>(initial ?? { size: '1', small: false })
   const v = product.prices[index]
   const unit = unitShort(v.unit)
-  const [sum, size] = [parseNumber(paid), parseNumber(pack)]
-  const price = sum && size ? sum / size : undefined
-  const result = price ? checkPrice(v, price) : undefined
+  const sameUnit = product.prices.every((p) => p.unit === v.unit)
+  const [sum, size] = [parseNumber(paid), parseNumber(pack.size)]
+  const price = sum && size ? sum / (pack.small ? size / 1000 : size) : undefined
 
   return (
-    <div className="space-y-5 bg-muted/40 px-4 py-5 sm:px-6">
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="w-36 text-sm">
-          <span className="mb-1 block">Ваша ціна, грн</span>
-          <Input inputMode="decimal" autoComplete="off" value={paid} onChange={(e) => setPaid(e.target.value)} placeholder={money(v.median)} aria-invalid={(paid.trim() !== '' && !sum) || undefined} className="h-11 bg-card" />
-        </label>
-        <label className="w-36 text-sm">
-          <span className="mb-1 block">За скільки {unit}</span>
-          <Input inputMode="decimal" autoComplete="off" value={pack} onChange={(e) => setPack(e.target.value)} aria-describedby={id} aria-invalid={!size || undefined} className="h-11 bg-card" />
-        </label>
-        {product.prices.length > 1 ? (
-          <fieldset className="flex flex-wrap gap-x-4">
-            <legend className="sr-only">Яку ціну порівнюємо</legend>
+    <div>
+      <a href="#check" className="-ml-1 inline-flex min-h-11 items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline">
+        <ArrowLeft className="size-4" /> Усі продукти
+      </a>
+      <h1 className="mt-1 text-2xl font-semibold text-balance sm:text-3xl">{product.name}</h1>
+      <p className="mt-1 text-muted-foreground tabular">
+        Зазвичай {money(v.median)} грн за {unit} {v.vat ? 'з ПДВ' : 'без ПДВ'}
+      </p>
+
+      <div className="mt-5 rounded-xl border bg-card p-4 sm:p-6">
+        <div className="flex flex-wrap gap-x-4 gap-y-3">
+          <label className="w-full sm:w-40">
+            <span className="mb-1 block font-medium">Ваша ціна, грн</span>
+            <Input inputMode="decimal" autoComplete="off" value={paid} onChange={(e) => setPaid(e.target.value)} aria-invalid={(paid.trim() !== '' && !sum) || undefined} className="h-12 border-foreground/50 text-lg md:text-lg" />
+          </label>
+          <div className="w-full sm:w-auto">
+            <label htmlFor={`${id}size`} className="mb-1 block font-medium">
+              За скільки?
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input id={`${id}size`} inputMode="decimal" autoComplete="off" value={pack.size} onChange={(e) => setPack({ ...pack, size: e.target.value })} aria-invalid={!size || undefined} className="h-12 w-24 border-foreground/50 text-lg md:text-lg" />
+              <select aria-label="Одиниця" value={pack.small ? 's' : 'b'} onChange={(e) => setPack({ ...pack, small: e.target.value === 's' })} className="h-12 rounded-md border border-foreground/50 bg-card px-3 text-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                <option value="b">{unit}</option>
+                <option value="s">{SMALL[v.unit]}</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {(PACKS[v.unit] ?? []).map((p) => {
+            const on = p.size === pack.size && p.small === pack.small
+            return (
+              <button key={p.size} type="button" aria-pressed={on} onClick={() => setPack(p)} className={cn(chip, on ? 'border-primary bg-primary/10' : 'border-border hover:bg-accent/50')}>
+                {p.size} {p.small ? SMALL[v.unit] : unit}
+              </button>
+            )
+          })}
+        </div>
+        {product.prices.length > 1 && (
+          <fieldset className="mt-3 flex flex-wrap items-center gap-x-5">
+            <legend className="sr-only">Яка це ціна</legend>
             {product.prices.map((o, i) => (
-              <label key={`${o.unit}${o.vat}`} className="inline-flex min-h-11 items-center gap-2 text-sm">
-                <input type="radio" name={id + 'v'} checked={i === index} onChange={() => setIndex(i)} className="size-4 accent-primary" />
-                грн/{unitShort(o.unit)} {o.vat ? 'з ПДВ' : 'без ПДВ'}
+              <label key={`${o.unit}${o.vat}`} className="inline-flex min-h-11 items-center gap-2">
+                <input type="radio" name={`${id}vat`} checked={i === index} onChange={() => setIndex(i)} className="size-4 accent-primary" />
+                {!sameUnit && `за ${unitShort(o.unit)} `}
+                {o.vat ? 'з ПДВ' : 'без ПДВ'}
               </label>
             ))}
           </fieldset>
-        ) : (
-          <p className="flex min-h-11 items-center text-sm">Порівнюємо ціни {v.vat ? 'з ПДВ' : 'без ПДВ'}</p>
         )}
+
+        <div role="status" className="mt-4 border-t pt-4">
+          {price ? <Result price={price} v={v} unit={unit} /> : <p className="text-muted-foreground">{paid.trim() ? 'Впишіть числа, більші за нуль, наприклад 48,50.' : 'Впишіть ціну, і тут з’явиться відповідь.'}</p>}
+        </div>
+        <div className="mt-5">
+          <PriceChart chart={v.chart} median={v.median} price={price} label="ваша" />
+        </div>
       </div>
-      <p id={id} className="text-sm text-muted-foreground">
-        Якщо ціна за упаковку, впишіть її вагу чи об’єм: для пачки 200 г це 0,2.
-      </p>
-      <div role="status">
-        {price && result ? (
-          <>
-            <p className="text-lg font-semibold">{TITLE[result.level]}</p>
-            <p className="mt-1 max-w-prose text-sm tabular">
-              Ваша ціна – {money(price)} грн/{unit}, звичайна – {money(v.median)} грн/{unit}
-              {result.ratio >= 1.1 && ` (ваша вища в ${num(result.ratio)} раза)`}. {result.text}
-            </p>
-            {(result.ratio >= UNIT_DOUBT_RATIO || result.ratio <= 1 / UNIT_DOUBT_RATIO) && <p className="mt-1 text-sm">Різниця дуже велика. Перевірте, чи правильно вказано вагу або об’єм упаковки.</p>}
-          </>
-        ) : (
-          <p className={cn('text-sm', paid.trim() === '' && 'text-muted-foreground')}>
-            {paid.trim() === '' ? 'Впишіть ціну, щоб побачити її серед цін інших замовників.' : 'Впишіть числа, більші за нуль, наприклад 48,50.'}
-          </p>
-        )}
-      </div>
-      <PriceChart chart={v.chart} median={v.median} price={price} unit={unit} label="ваша ціна" />
-      <p className="max-w-prose text-sm text-muted-foreground">
-        Це орієнтир, а не оцінка вашої закупівлі: якість, фасування, доставка й обсяг можуть відрізнятися. Введене залишається у вашому браузері.
+      <p className="mt-4 text-sm text-muted-foreground">
+        Порівнюємо з цінами {v.buyers} замовників. Це орієнтир: якість, доставка й обсяг можуть відрізнятися. Введене залишається у вашому
+        браузері.
       </p>
     </div>
+  )
+}
+
+const TITLE = {
+  above: 'Дорожче, ніж зазвичай',
+  upper: 'У звичайних межах, але ближче до верхньої',
+  usual: 'Ціна звичайна',
+  below: 'Дешевше, ніж зазвичай',
+}
+
+function Result({ price, v, unit }: { price: number; v: Product['prices'][number]; unit: string }) {
+  const r = checkPrice(v, price)
+  if (r.level === 'doubt')
+    return (
+      <>
+        <p className="text-xl font-semibold">{unit === 'л' ? 'Перевірте об’єм' : 'Перевірте вагу'}</p>
+        <p className="mt-1 tabular">
+          Виходить {money(price)} грн за {unit}, а зазвичай {money(v.median)}. Можливо, це ціна за упаковку? Тоді виберіть вище, скільки в ній{' '}
+          {unit === 'л' ? 'мілілітрів' : 'грамів'}.
+        </p>
+      </>
+    )
+  return (
+    <>
+      <p className={cn('text-xl font-semibold', r.level === 'above' && 'text-primary')}>
+        {TITLE[r.level]}
+      </p>
+      <p className="mt-1 tabular">
+        У вас {money(price)} грн за {unit}. Більшість платить від {money(v.low)} до {money(v.high)}. {r.text}
+      </p>
+    </>
   )
 }

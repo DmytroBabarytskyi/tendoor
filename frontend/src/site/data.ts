@@ -67,11 +67,11 @@ export type SiteData = {
   typical: Product[]
 }
 
-export type Sort = 'diff' | 'ratio' | 'date' | 'score'
+export type Sort = 'diff' | 'ratio' | 'date'
 /** days — лише записи за стільки останніх діб; 0 — за весь час */
-export type Filters = { query: string; region: string; category: string; unit: string; days: number; sort: Sort }
+export type Filters = { query: string; region: string; category: string; days: number; sort: Sort }
 
-export const NO_FILTERS: Filters = { query: '', region: '', category: '', unit: '', days: 0, sort: 'date' }
+export const NO_FILTERS: Filters = { query: '', region: '', category: '', days: 0, sort: 'diff' }
 
 export const CATEGORIES: Record<string, string> = {
   '151': 'М’ясо й ковбаси',
@@ -116,7 +116,6 @@ export function select(items: Anomaly[], f: Filters, today = ''): Anomaly[] {
   const found = items.filter((a) => {
     if (f.region && a.region !== f.region) return false
     if (f.category && a.category !== f.category) return false
-    if (f.unit && a.unit !== f.unit) return false
     if (a.date < since) return false
     const text = fold(`${a.description} ${a.entity} ${a.code}`)
     return words.every((w) => text.includes(w))
@@ -124,18 +123,9 @@ export function select(items: Anomaly[], f: Filters, today = ''): Anomaly[] {
   const by: Record<Sort, (a: Anomaly, b: Anomaly) => number> = {
     diff: (a, b) => b.diff - a.diff,
     ratio: (a, b) => b.ratio - a.ratio,
-    score: (a, b) => b.score - a.score || b.diff - a.diff,
     date: (a, b) => b.date.localeCompare(a.date) || b.diff - a.diff,
   }
   return found.sort(by[f.sort])
-}
-
-/** Положення на логарифмічній шкалі (0–100 %), що вміщує типовий діапазон і ціну позиції. */
-export function scale(a: Pick<Anomaly, 'low' | 'high' | 'price' | 'median'>) {
-  const min = Math.log(Math.min(a.low, a.median))
-  const max = Math.log(Math.max(a.price, a.high))
-  const pad = (max - min) * 0.04 || 0.1
-  return (v: number) => (100 * (Math.log(v) - min + pad)) / (max - min + 2 * pad)
 }
 
 /** Чи має файл даних очікувану будову: зламаний файл не повинен покласти сторінку. */
@@ -176,14 +166,59 @@ export function shareBelow(shares: number[], price: number): number {
 
 /** Де власна ціна серед цін інших замовників. */
 export function checkPrice(v: ProductPrice, price: number) {
-  const level = price > v.high ? 'above' : price < v.low ? 'below' : 'usual'
+  const ratio = price / v.median
+  // за такої різниці найімовірніше переплутано вагу упаковки, тож висновку не робимо
+  const doubt = ratio >= UNIT_DOUBT_RATIO || ratio <= 1 / UNIT_DOUBT_RATIO
   // ціни в довіднику округлено до копійок, тож близько до середини точних часток не називаємо
   const cheaper = 5 * Math.round(20 * shareBelow(v.shares, price))
+  const inside = cheaper >= 75 ? 'upper' : 'usual' // ще в межах, але більшість платить менше
+  const level = doubt ? 'doubt' : price > v.high ? 'above' : price < v.low ? 'below' : inside
   const text =
     cheaper >= 100
       ? 'Майже всі замовники платять менше.'
       : cheaper <= 0
         ? 'Майже ніхто із замовників не платить менше.'
         : `Менше платять приблизно ${cheaper} зі 100 замовників.`
-  return { level, ratio: price / v.median, text } as const
+  return { level, text } as const
+}
+
+/** Варіант ціни, який показуємо першим: у нього найбільше замовників. */
+export const mainPrice = (p: Product) => p.prices.reduce((a, b) => (b.buyers > a.buyers ? b : a))
+
+/** Фасування: число й те, чи воно в малих одиницях (г, мл). */
+export type Pack = { size: string; small: boolean }
+
+/** «масло 200 г» → шукаємо «масло», а 200 г одразу підставляємо у форму. */
+export function splitPack(query: string): { text: string; pack?: Pack } {
+  const m = /(?:^|\s)(\d+(?:[.,]\d+)?)\s*(кг|гр|г|мл|л)\.?(?=\s|$)/iu.exec(query)
+  if (!m) return { text: query }
+  const small = !/^(кг|л)$/i.test(m[2])
+  return { text: query.replace(m[0], ' ').trim(), pack: { size: m[1], small } }
+}
+
+/** «у 2,5 раза», «у 2 рази», «у 5 разів». */
+export function times(ratio: number): string {
+  const n = Math.round(ratio * 10) / 10
+  const word = n % 1 ? 'раза' : n >= 5 ? 'разів' : 'рази'
+  return `у ${n.toLocaleString('uk-UA')} ${word}`
+}
+
+export type View = 'check' | 'records' | 'about' | 'full'
+export type Route = { view: View; id?: string; product?: string }
+
+export const productHash = (name: string) => `#p=${encodeURIComponent(name)}`
+
+/** Який екран відкрити за адресою; невідома адреса – це посилання на запис. */
+export function route(hash: string): Route {
+  let id: string
+  try {
+    id = decodeURIComponent(hash.replace(/^#/, ''))
+  } catch {
+    return { view: 'check' } // пошкоджене посилання
+  }
+  if (id.startsWith('p=')) return { view: 'check', product: id.slice(2) }
+  if (['', 'check', 'typical'].includes(id)) return { view: 'check' }
+  if (id === 'about' || id === 'fix') return { view: 'about', id }
+  if (id === 'full') return { view: 'full' }
+  return id === 'records' ? { view: 'records' } : { view: 'records', id }
 }
