@@ -9,6 +9,7 @@ import { useTheme } from '@/theme/context'
 import AnomalyRow from './AnomalyRow'
 import { SITE } from './config'
 import { CATEGORIES, NO_FILTERS, UNIT_DOUBT_RATIO, isSiteData, route, select, staleDays, type Filters, type SiteData, type Sort, type View } from './data'
+import BuyerPrices from './BuyerPrices'
 import FullVersion from './FullVersion'
 import TypicalPrices from './TypicalPrices'
 
@@ -26,7 +27,7 @@ export default function SiteApp() {
   const [data, setData] = useState<SiteData | null>(null)
   const [failed, setFailed] = useState(false)
   const hash = useSyncExternalStore(onHash, getHash)
-  const { view, id, product } = useMemo(() => route(hash), [hash])
+  const { view, id, product, buyer } = useMemo(() => route(hash), [hash])
 
   useEffect(() => {
     // no-cache: браузер щоразу звіряє версію, тож нові дані видно одразу після оновлення
@@ -41,7 +42,7 @@ export default function SiteApp() {
     const target = id && document.getElementById(id)
     if (target) target.scrollIntoView()
     else scrollTo(0, 0)
-  }, [view, id, product, ready])
+  }, [view, id, product, buyer, ready])
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-4 sm:px-6">
@@ -59,12 +60,17 @@ export default function SiteApp() {
           <div className="mx-auto max-w-2xl">
             <TypicalPrices products={data.typical} selected={product} />
             {!product && (
-              <a href="#records" className="mt-8 flex min-h-14 items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 font-medium hover:bg-accent/40">
-                Подивитися вищі ціни у своїй області
+              <a href="#buyers" className="mt-8 flex min-h-14 items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 font-medium hover:bg-accent/40">
+                Подивитися ціни своєї школи чи садочка
                 <ArrowRight className="size-5 shrink-0 text-primary" />
               </a>
             )}
             <Freshness data={data} />
+          </div>
+        )}
+        {data && view === 'buyers' && (
+          <div className="mx-auto max-w-2xl">
+            <BuyerPrices anomalies={data.anomalies} days={data.days} selected={buyer} />
           </div>
         )}
         {/* key: посилання на інший запис відкриває його в новому списку */}
@@ -77,6 +83,7 @@ export default function SiteApp() {
 
 const TABS: { view: View; title: string }[] = [
   { view: 'check', title: 'Моя ціна' },
+  { view: 'buyers', title: 'Мій заклад' },
   { view: 'records', title: 'Вищі ціни' },
   { view: 'about', title: 'Про сайт' },
   { view: 'full', title: 'Повна версія' },
@@ -100,6 +107,8 @@ function Header({ view }: { view: View }) {
             href={`#${t.view}`}
             aria-current={t.view === view ? 'page' : undefined}
             className={cn(
+              // на телефоні п’ять вкладок не вміщаються; посилання є й унизу сторінки
+              t.view === 'full' && 'max-sm:hidden',
               'flex min-h-12 items-center border-b-2 text-[0.9375rem] font-medium whitespace-nowrap',
               t.view === view ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
             )}
@@ -216,8 +225,11 @@ function Records({ data, linkedId }: { data: SiteData; linkedId?: string }) {
         <div className="space-y-3 rounded-xl border bg-card p-6">
           <p className="font-medium">У списку вищих цін такого немає.</p>
           <p className="text-muted-foreground">
-            Це не означає, що всі ціни звичайні: тут лише договори, які вдалося надійно порівняти. Усі закупівлі закладу можна знайти в{' '}
-            <External href="https://prozorro.gov.ua/uk/search/tender">Prozorro</External>.
+            Це не означає, що всі ціни звичайні: тут лише договори, які вдалося надійно порівняти. Решту цін закладу шукайте на екрані{' '}
+            <a className={link} href="#buyers">
+              «Мій заклад»
+            </a>
+            .
           </p>
           <Button variant="outline" className="h-11" onClick={() => update({ ...NO_FILTERS, sort: filters.sort })}>
             Показати всі договори
@@ -294,6 +306,12 @@ function About() {
             там може бути помилка в даних. Тип продукту у фільтрі – за кодом ДК 021, який указав замовник. Якщо надійно порівняти ні з чим, ціну
             не показуємо.</p>
         </Topic>
+        <Topic title="Ціни одного закладу">
+          <p>
+            На екрані «Мій заклад» видно всі ціни, які можна порівняти: звичайні, вищі й нижчі. Ціни, що дуже відрізняються, показуємо там лише
+            після звірки з чинним договором. Заклади розрізняємо за назвою та областю.
+          </p>
+        </Topic>
         <Topic title="Чому ціни відрізняються">
           <p>
             Алгоритм бачить лише короткий опис. Він не знає про якість, умови доставки, віддаленість громади чи особливі вимоги, а замовник міг
@@ -336,9 +354,14 @@ function Footer() {
         </div>
         <div className="max-w-sm">
           <p>Незалежний некомерційний проєкт. Не пов’язаний із Prozorro чи державними органами.</p>
-          <a href="#fix" className={cn(link, 'inline-flex min-h-11 items-center')}>
-            Повідомити про неточність
-          </a>
+          <p className="flex flex-wrap gap-x-6">
+            <a href="#fix" className={cn(link, 'inline-flex min-h-11 items-center')}>
+              Повідомити про неточність
+            </a>
+            <a href="#full" className={cn(link, 'inline-flex min-h-11 items-center')}>
+              Повна версія
+            </a>
+          </p>
         </div>
         {SITE.donateUrl && (
           <Button asChild>

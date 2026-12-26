@@ -1,7 +1,7 @@
 """Публічна версія без сервера:
 
 python -m tendoor.public collect --store DIR [--budget-min 30]   # зібрати доби, яких бракує
-python -m tendoor.public build   --store DIR --out data.json     # дані сайту й таблиця tendoor.xlsx поруч
+python -m tendoor.public build   --store DIR --out data.json     # дані сайту, buyers.json, tendoor.xlsx
 """
 
 import argparse
@@ -11,7 +11,7 @@ import logging
 from pathlib import Path
 
 from tendoor.infra.prozorro import ProzorroClient
-from tendoor.public import build, collect, table, verify
+from tendoor.public import build, buyers, collect, table, verify
 from tendoor.public.store import Store
 
 
@@ -50,6 +50,8 @@ def main() -> None:
         data, evidence = build.build(store)
         found = len(data["anomalies"])
         data, evidence = asyncio.run(_verify(data, evidence, args.store / "verified.json"))
+        found_buyers = buyers.finish(data.pop("buyers"), data["anomalies"])
+        build.write(found_buyers, args.out.with_name("buyers.json"))
         build.write(data, args.out)
         table.write_table(data, args.out.with_name("tendoor.xlsx"))
         if args.evidence:

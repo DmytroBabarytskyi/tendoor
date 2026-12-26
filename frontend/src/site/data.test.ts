@@ -102,6 +102,8 @@ it('відкриває потрібний екран за адресою', () =>
   for (const h of ['', '#', '#check', '#typical', '#%E0%A4%A']) expect(route(h)).toEqual({ view: 'check' })
   expect(route('#records')).toEqual({ view: 'records' })
   expect(route('#fix')).toEqual({ view: 'about', id: 'fix' })
+  expect(route('#buyers')).toEqual({ view: 'buyers' })
+  expect(route('#z=%D0%9B%7C%D0%9E')).toEqual({ view: 'buyers', buyer: 'Л|О' })
   expect(route('#full')).toEqual({ view: 'full' })
   expect(route('#0a1b-2c')).toEqual({ view: 'records', id: '0a1b-2c' })
   expect(route('#p=%D0%9C%D0%BE%D0%BB%D0%BE%D0%BA%D0%BE%202%2C5%25')).toEqual({ view: 'check', product: 'Молоко 2,5%' })

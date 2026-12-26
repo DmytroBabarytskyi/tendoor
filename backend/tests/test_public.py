@@ -11,6 +11,7 @@ from tendoor.infra.prozorro import ProzorroClient
 from tendoor.ml.calibration import FEATURES
 from tendoor.public import build as build_mod
 from tendoor.public import insight
+from tendoor.public.buyers import finish
 from tendoor.public.collect import collect, tender_rows
 from tendoor.public.comparable import is_specific, keywords
 from tendoor.public.moderation import Moderation
@@ -571,3 +572,25 @@ def test_table_matches_site_and_never_runs_formulas(tmp_path):
     assert cells["Ціна, грн"].value == a["price"] and cells["Бал незвичності"].value == a["score"]
     assert cells["Prozorro"].value.endswith("UA-t300")
     assert wb["Звичайні ціни"].max_row == 1 + sum(len(p["prices"]) for p in data["typical"])
+
+
+def test_buyers_show_usual_prices_and_only_checked_unusual_ones(tmp_path):
+    store = filled_store(tmp_path, [50.0 + i % 5 for i in range(300)] + [140.0, 141.0, 5.0])
+    data = build(store)
+    shown = [a for a in data["anomalies"] if a["code"] == "UA-t300"]  # t301 не пройшов звірки
+    found = finish(data["buyers"], shown)
+    (product,) = found["products"]
+    assert (product["name"], product["median"]) == ("Хліб житній", pytest.approx(52, abs=1))
+    rows = {name: (total, hidden, prices) for name, _, total, hidden, prices in found["buyers"]}
+    assert len(rows) == 40
+    total, hidden, prices = rows["Ліцей 20"]  # t020, t060, … з ціною 50 і t300 з ціною 140
+    assert (total, hidden) == (8, 0)
+    assert sorted((p[1], len(p)) for p in prices) == [(50.0, 4), (140.0, 5)]
+    assert (rows["Ліцей 21"][1], [p[1] for p in rows["Ліцей 21"][2]]) == (1, [51.0])
+    assert (rows["Ліцей 22"][1], [p[1] for p in rows["Ліцей 22"][2]]) == (1, [52.0])
+
+
+def test_hidden_purchase_disappears_from_buyers(tmp_path):
+    store = filled_store(tmp_path, [50.0 + i % 5 for i in range(300)] + [140.0])
+    data = build(store, hidden={"UA-t300"})
+    assert "UA-t300" not in json.dumps(data["buyers"], ensure_ascii=False)

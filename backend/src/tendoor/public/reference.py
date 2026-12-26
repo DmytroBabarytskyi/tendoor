@@ -42,15 +42,25 @@ def _name(group: pd.DataFrame) -> str:
     return written[:1].upper() + written[1:]
 
 
-def typical_prices(items: pd.DataFrame) -> list[dict]:
-    """Товари з достатньою кількістю замовників і стійкою ціною, найпоширеніші — перші."""
+def product_name(product: str, group: pd.DataFrame) -> str:
+    packs = {name for _, name in PACK_CLASSES}
+    return ", ".join([_name(group), *sorted(packs & set(product.split("|")))])
+
+
+def comparable_groups(items: pd.DataFrame) -> pd.DataFrame:
+    """Позиції товарів, які купують щонайменше `MIN_ENTITIES` замовників, з ознакою товару `product`."""
     df = items[items["words"].map(bool).astype(bool)]
     df = df.assign(product=["|".join(sorted(w)) for w in df["words"]])
     keys = ["product", "unit", "vat_included"]
     # рідкісних товарів тисячі: відсіюємо їх до решти перевірок
     df = df[df.groupby(keys)["entity"].transform("nunique") >= MIN_ENTITIES]
-    df = df[df["description"].map(is_specific).astype(bool)]
+    return df[df["description"].map(is_specific).astype(bool)]
 
+
+def typical_prices(items: pd.DataFrame) -> list[dict]:
+    """Товари з достатньою кількістю замовників і стійкою ціною, найпоширеніші — перші."""
+    df = comparable_groups(items)
+    keys = ["product", "unit", "vat_included"]
     products: dict[str, list[dict]] = {}
     for (product, unit, vat), g in df.groupby(keys):
         buyers = int(g["entity"].nunique())
@@ -71,10 +81,9 @@ def typical_prices(items: pd.DataFrame) -> list[dict]:
             }
         )
     descriptions = df[df["product"].isin(products)].groupby("product")[["description", "entity"]]
-    packs = {name for _, name in PACK_CLASSES}
     out = [
         {
-            "name": ", ".join([_name(d), *sorted(packs & set(product.split("|")))]),
+            "name": product_name(product, d),
             "prices": sorted(products[product], key=lambda p: (p["vat"], -p["buyers"], p["unit"])),
         }
         for product, d in descriptions

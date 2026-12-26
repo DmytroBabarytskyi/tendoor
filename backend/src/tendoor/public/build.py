@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 
 from tendoor.ml.pipeline import DetectionParams, run_detection
+from tendoor.public.buyers import buyer_list
 from tendoor.public.comparable import (
     MIN_RATIO,
     UNITS,
@@ -152,6 +153,7 @@ def build(
         "items": len(df),
         "anomalies": out,
         "typical": typical_prices(items),
+        "buyers": buyer_list(items),  # окремий файл: див. `buyers.finish`
     }
     return data, evidence
 

@@ -86,14 +86,14 @@ export const CATEGORIES: Record<string, string> = {
 }
 
 /** Однаковий запис для пошуку: без апострофів, десяткова крапка замість коми. */
-const fold = (s: string) =>
+export const fold = (s: string) =>
   s
     .toLocaleLowerCase('uk')
     .replace(/['’ʼ‘′´`]/g, '')
     .replace(/(\d),(?=\d)/g, '$1.')
 
 /** Слова запиту без закінчень: «молока» й «масла» мають знаходити «молоко» й «масло». */
-const queryWords = (query: string) =>
+export const queryWords = (query: string) =>
   fold(query)
     .split(/\s+/)
     .filter(Boolean)
@@ -203,8 +203,8 @@ export function times(ratio: number): string {
   return `у ${n.toLocaleString('uk-UA')} ${word}`
 }
 
-export type View = 'check' | 'records' | 'about' | 'full'
-export type Route = { view: View; id?: string; product?: string }
+export type View = 'check' | 'buyers' | 'records' | 'about' | 'full'
+export type Route = { view: View; id?: string; product?: string; buyer?: string }
 
 export const productHash = (name: string) => `#p=${encodeURIComponent(name)}`
 
@@ -217,6 +217,8 @@ export function route(hash: string): Route {
     return { view: 'check' } // пошкоджене посилання
   }
   if (id.startsWith('p=')) return { view: 'check', product: id.slice(2) }
+  if (id.startsWith('z=')) return { view: 'buyers', buyer: id.slice(2) }
+  if (id === 'buyers') return { view: 'buyers' }
   if (['', 'check', 'typical'].includes(id)) return { view: 'check' }
   if (id === 'about' || id === 'fix') return { view: 'about', id }
   if (id === 'full') return { view: 'full' }
