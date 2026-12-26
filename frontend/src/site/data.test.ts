@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { findProducts, isSiteData, scale, select, staleDays, type Anomaly } from './data'
+import { NO_FILTERS, binOf, checkPrice, findProducts, isSiteData, parseNumber, place, scale, select, shareBelow, staleDays, type Anomaly, type Chart, type ProductPrice } from './data'
 
 const item = (over: Partial<Anomaly>): Anomaly => ({
   id: '1', code: 'UA-1', description: 'М’ясо яловиче', entity: 'Ліцей №1', region: 'Київська область', date: '2026-12-10',
-  unit: 'KGM', converted: false, vat: false, price: 300, median: 100, low: 80, high: 120, ratio: 3, quantity: 10, diff: 2000, compared: 50, note: '', peers: [], ...over,
+  unit: 'KGM', converted: false, vat: false, price: 300, median: 100, low: 80, high: 120, ratio: 3, quantity: 10, diff: 2000, compared: 50, cheaper: 49, category: '151', score: 90, factors: [], chart: { from: 50, to: 300, counts: [], outside: 0 }, note: '', peers: [], ...over,
 })
-const base = { query: '', region: '', sort: 'diff' } as const
+const base = { ...NO_FILTERS, sort: 'diff' } as const
 
 describe('select', () => {
   const items = [
@@ -19,6 +19,15 @@ describe('select', () => {
     expect(ids({ region: 'Київська область' })).toEqual(['1'])
     expect(ids({ query: "м'ясо ліцей" })).toEqual(['1'])
     expect(ids({ query: 'хліб' })).toEqual([])
+  })
+  it('фільтрує за продуктом, одиницею й періодом', () => {
+    const more = [...items, item({ id: '3', category: '155', unit: 'LTR', date: '2026-12-13' })]
+    const got = (f: object) => select(more, { ...base, ...f }, '2026-12-13').map((a) => a.id)
+    expect(got({ category: '155' })).toEqual(['3'])
+    expect(got({ unit: 'KGM' })).toEqual(['2', '1'])
+    expect(got({ days: 1 })).toEqual(['3'])
+    expect(got({ days: 2 })).toEqual(['2', '3'])
+    expect(got({ days: 60 })).toHaveLength(3)
   })
   it('сортує', () => {
     expect(ids({ sort: 'ratio' })).toEqual(['1', '2'])
@@ -58,4 +67,30 @@ it('шкала вміщує діапазон і ціну, зберігаючи �
 it('вік даних рахується від кінця останньої доби', () => {
   expect(staleDays('2026-12-20', new Date('2026-12-21T08:00:00+02:00'))).toBe(0)
   expect(staleDays('2026-12-15', new Date('2026-12-21T08:00:00+02:00'))).toBe(5)
+})
+
+describe('перевірка власної ціни', () => {
+  const chart: Chart = { from: 10, to: 30, counts: [5, 10, 5, 1], outside: 0 }
+  const v: ProductPrice = {
+    unit: 'KGM', vat: false, low: 12, median: 20, high: 28, buyers: 21, chart, shares: Array.from({ length: 21 }, (_, i) => 10 + i),
+  }
+  it('читає числа, як їх пишуть люди', () => {
+    expect(['48,50', '1 234.5', '0,2', ',5', '7'].map(parseNumber)).toEqual([48.5, 1234.5, 0.2, 0.5, 7])
+    for (const bad of ['', '0', '-5', 'сто', '1,2,3', '.', '1e5']) expect(parseNumber(bad)).toBeUndefined()
+  })
+  it('рахує, скільки замовників платять менше', () => {
+    expect([5, 10, 20, 25.5, 30, 31].map((p) => shareBelow(v.shares, p))).toEqual([0, 0, 0.5, 0.775, 1, 1])
+    expect(shareBelow(Array(21).fill(35), 35)).toBe(0)
+    expect(shareBelow(Array(21).fill(35), 36)).toBe(1)
+  })
+  it('пояснює, де ціна серед інших', () => {
+    expect([11, 20, 29].map((p) => checkPrice(v, p).level)).toEqual(['below', 'usual', 'above'])
+    expect(checkPrice(v, 20)).toEqual({ level: 'usual', ratio: 1, text: 'Менше платять приблизно 50 зі 100 замовників.' })
+    expect(checkPrice(v, 60).text).toMatch(/^Майже всі/)
+    expect(checkPrice(v, 5).text).toMatch(/^Майже ніхто/)
+  })
+  it('ставить ціну в правильне місце графіка', () => {
+    expect([9, 10, 15, 30, 31].map((p) => binOf(chart, p))).toEqual([-1, 0, 1, 3, -1])
+    expect([0, 10, 20, 99].map((p) => place(chart, p))).toEqual([0, 0, 50, 100])
+  })
 })

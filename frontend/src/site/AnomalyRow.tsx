@@ -4,6 +4,8 @@ import { date, int, money, num, unitShort } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { SITE } from './config'
 import { UNIT_DOUBT_RATIO, prozorroUrl, scale, type Anomaly } from './data'
+import PriceChart from './PriceChart'
+import Reasons from './Reasons'
 
 /** Ціна позиції на тлі діапазону, у який потрапляє більшість цін інших замовників на товар з таким самим описом. */
 function PriceScale({ a }: { a: Anomaly }) {
@@ -91,6 +93,14 @@ function Details({ a, unit }: { a: Anomaly; unit: string }) {
         У порівнянні {a.compared} інших замовників, у яких в описі той самий товар; більшість цін – від {money(a.low)} до {money(a.high)} грн/{unit}{' '}
         {a.vat ? 'з ПДВ' : 'без ПДВ'}.{a.converted && ` Ціну за упаковку перераховано в ціну за ${unit} за фасуванням з опису.`}
       </p>
+      <div>
+        <h3 className="text-base font-semibold">Ця ціна серед інших</h3>
+        <p className="mt-1 mb-3 text-muted-foreground tabular">
+          Менше платять {int(a.cheaper)} із {int(a.compared)} замовників у порівнянні.
+        </p>
+        <PriceChart chart={a.chart} median={a.median} price={a.price} unit={unit} label="ціна в цьому договорі" />
+      </div>
+      <Reasons score={a.score} factors={a.factors} />
       <Actions a={a} />
       {a.peers.length > 0 && (
         <div>

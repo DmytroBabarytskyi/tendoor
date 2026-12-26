@@ -70,7 +70,8 @@ TENDOOR_LOAD_PASSWORD=... docker compose --profile loadtest run --rm --no-deps l
 2. `python -m tendoor.public build` запускає той самий конвеєр, а далі публікує лише те, що можна порівняти
    з таким самим товаром у щонайменше восьми інших замовників (`public/comparable.py`).
    Кожен запис перед показом звіряється з чинним договором (`public/verify.py`), а довідник звичайних цін
-   формує `public/reference.py`.
+   формує `public/reference.py`. Розподіл цін для графіків і бал моделі з чинниками готує `public/insight.py`,
+   таблицю Excel для завантаження – `public/table.py`.
 3. `npm run build:site` збирає сторінку з `frontend/src/site`.
 
 Зібрані дані й архів показаного зберігаються в окремому приватному репозиторії.

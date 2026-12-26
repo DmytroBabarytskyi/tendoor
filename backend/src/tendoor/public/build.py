@@ -15,6 +15,7 @@ from tendoor.public.comparable import (
     keywords,
     price_range,
 )
+from tendoor.public.insight import buyer_prices, factors, histogram
 from tendoor.public.moderation import Moderation
 from tendoor.public.reference import typical_prices
 from tendoor.public.screening import (
@@ -84,6 +85,7 @@ def build(
         "region",
         "description",
         "description_clean",
+        "cpv_code",
         "vat_included",
         "day",
     ]
@@ -109,6 +111,7 @@ def build(
         ratio, diff = r["price"] / median, (r["price"] - median) * r["qty"]
         if not MIN_RATIO <= ratio < MAX_RATIO or r["price"] <= high or diff < MIN_DIFF:
             continue
+        others = buyer_prices(peers)
         out.append(
             {
                 "id": r["item_id"],
@@ -129,6 +132,11 @@ def build(
                 "vat": r["vat_included"] == "True",
                 "compared": int(peers["entity"].nunique()),
                 "note": moderation.notes.get(r["tender_code"], ""),
+                "category": str(r["cpv_code"])[:3],
+                "score": round(r["risk"]),
+                "factors": factors(r["contributions"]),
+                "chart": histogram(others, median, r["price"]),
+                "cheaper": int((others < r["price"] * (1 - 1e-9)).sum()),
                 "peers": _examples(peers, r["day"]),
             }
         )

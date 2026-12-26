@@ -5,15 +5,19 @@ import httpx
 import numpy as np
 import pandas as pd
 import pytest
+from openpyxl import load_workbook
 
 from tendoor.infra.prozorro import ProzorroClient
+from tendoor.ml.calibration import FEATURES
 from tendoor.public import build as build_mod
+from tendoor.public import insight
 from tendoor.public.collect import collect, tender_rows
 from tendoor.public.comparable import is_specific, keywords
 from tendoor.public.moderation import Moderation
 from tendoor.public.reference import typical_prices
 from tendoor.public.screening import clean_text, has_personal_data, is_frontline_hospital, is_military
 from tendoor.public.store import Store
+from tendoor.public.table import write_table
 from tendoor.public.verify import verify
 from tendoor.services.normalization import clean_description
 
@@ -191,6 +195,11 @@ def test_build_publishes_only_plausible_high_prices(tmp_path):
     assert a["compared"] == 39  # усі замовники, крім самого
     assert len({p["entity"] for p in a["peers"]}) == len(a["peers"]) == build_mod.PEERS
     assert len({p["entity"] for p in evidence[0]["compared_with"]}) == 39
+    assert (a["category"], a["cheaper"]) == ("158", 39)
+    assert sum(a["chart"]["counts"]) + a["chart"]["outside"] == a["compared"]
+    assert a["chart"]["from"] < a["median"] < a["price"] <= a["chart"]["to"]
+    assert 50 <= a["score"] <= 100
+    assert a["factors"][0]["name"] == "price" and a["factors"][0]["points"] > 0
     out = tmp_path / "site" / "data.json"
     build_mod.write(data, out)
     assert json.loads(out.read_text(encoding="utf-8"))["items"] == 303
@@ -437,6 +446,10 @@ def test_typical_prices_name_product_but_no_buyer(tmp_path):
     assert [(p["vat"], p["buyers"]) for p in bread["prices"]] == [(False, 40), (True, 20)]
     assert bread["prices"][0]["low"] <= bread["prices"][0]["median"] == pytest.approx(52, abs=1)
     assert "Ліцей" not in json.dumps(bread, ensure_ascii=False)
+    first = bread["prices"][0]
+    assert len(first["shares"]) == 21 and first["shares"] == sorted(first["shares"])
+    assert first["shares"][10] == first["median"]
+    assert sum(first["chart"]["counts"]) + first["chart"]["outside"] == 40
 
 
 def test_typical_prices_need_enough_buyers_and_stable_price():
@@ -524,3 +537,37 @@ def test_failed_save_keeps_previous_store(tmp_path, monkeypatch):
     with pytest.raises(OSError):
         store.save()
     assert list(Store.load(tmp_path).items["item_id"]) == ["a"]
+
+
+def test_every_model_feature_has_a_factor():
+    assert {f for group in insight._FACTORS.values() for f in group} == set(FEATURES)
+    contributions = [{"feature": "abs_z", "points": 40.4}, {"feature": "log_ratio", "points": 20.2}]
+    contributions += [{"feature": "log_qty", "points": -5.0}, {"feature": "has_pack", "points": 0.4}]
+    assert insight.factors(contributions) == [
+        {"name": "price", "points": 61},
+        {"name": "volume", "points": -5},
+    ]
+    assert insight.factors(None) == []
+
+
+def test_histogram_survives_equal_and_wild_prices():
+    same = insight.histogram(np.full(8, 35.0), 35.0, 35.0)
+    assert same["from"] < 35 < same["to"] and sum(same["counts"]) == 8
+    wild = insight.histogram(np.array([0.01, *[35.0] * 8, 9000.0]), 35.0, 70.0)
+    assert (sum(wild["counts"]), wild["outside"]) == (8, 2)
+
+
+def test_table_matches_site_and_never_runs_formulas(tmp_path):
+    store = filled_store(tmp_path, [50.0 + i % 5 for i in range(300)] + [140.0])
+    data = build(store)
+    (a,) = data["anomalies"]
+    a["entity"] = '=HYPERLINK("https://example.com")'
+    write_table(data, tmp_path / "t.xlsx")
+    wb = load_workbook(tmp_path / "t.xlsx")
+    assert wb.sheetnames == ["Про таблицю", "Вищі за звичайні", "Звичайні ціни"]
+    head, row = wb["Вищі за звичайні"].iter_rows()
+    cells = dict(zip([c.value for c in head], row, strict=True))
+    assert cells["Замовник"].data_type == "s"
+    assert cells["Ціна, грн"].value == a["price"] and cells["Бал незвичності"].value == a["score"]
+    assert cells["Prozorro"].value.endswith("UA-t300")
+    assert wb["Звичайні ціни"].max_row == 1 + sum(len(p["prices"]) for p in data["typical"])

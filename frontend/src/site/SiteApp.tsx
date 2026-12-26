@@ -1,19 +1,19 @@
-import { Heart, Moon, Search, Sun } from 'lucide-react'
+import { Download, Heart, Moon, Search, Sun } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Logo from '@/components/Logo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { date, int } from '@/lib/format'
+import { date, int, unitShort } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/theme/context'
 import AnomalyRow from './AnomalyRow'
 import { SITE } from './config'
-import { UNIT_DOUBT_RATIO, isSiteData, select, staleDays, type Filters, type SiteData, type Sort } from './data'
+import { CATEGORIES, NO_FILTERS, UNIT_DOUBT_RATIO, isSiteData, select, staleDays, type Filters, type SiteData, type Sort } from './data'
 import TypicalPrices from './TypicalPrices'
 
 const PAGE = 25
 const selectClass =
-  'h-11 rounded-md border border-input bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm'
+  'h-11 min-w-0 rounded-md border border-input bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm'
 
 const hashId = () => {
   try {
@@ -48,9 +48,17 @@ export default function SiteApp() {
           </p>
           {data && <Freshness data={data} />}
           {data && (
-            <a href="#records" className={cn(link, 'mt-2 inline-flex min-h-11 items-center font-medium')}>
-              Знайти свою школу або область ↓
-            </a>
+            <p className="mt-2 flex flex-wrap gap-x-6">
+              <a href="#typical" className={cn(link, 'inline-flex min-h-11 items-center font-medium')}>
+                Перевірити свою ціну ↓
+              </a>
+              <a href="#records" className={cn(link, 'inline-flex min-h-11 items-center font-medium')}>
+                Знайти свою школу або область ↓
+              </a>
+              <a href="./tendoor.xlsx" download={`tendoor-${data.to}.xlsx`} className={cn(link, 'inline-flex min-h-11 items-center gap-1.5 font-medium')}>
+                <Download className="size-4" /> Завантажити таблицю Excel
+              </a>
+            </p>
           )}
         </section>
         {failed && <p className="rounded-lg border bg-card p-6">Не вдалося завантажити дані. Оновіть сторінку трохи пізніше.</p>}
@@ -108,17 +116,20 @@ function Freshness({ data }: { data: SiteData }) {
 
 function Browser({ data }: { data: SiteData }) {
   const linked = useMemo(() => data.anomalies.find((a) => a.id === hashId()), [data])
-  const [filters, setFilters] = useState<Filters>({ query: '', region: '', sort: 'date' })
+  const [filters, setFilters] = useState(NO_FILTERS)
   const [openId, setOpenId] = useState<string | null>(linked?.id ?? null)
   const [limit, setLimit] = useState(PAGE)
 
-  const all = useMemo(() => select(data.anomalies, filters), [data, filters])
+  const all = useMemo(() => select(data.anomalies, filters, data.to), [data, filters])
   const found = all.filter((a) => a.ratio < UNIT_DOUBT_RATIO)
   const doubtful = all.filter((a) => a.ratio >= UNIT_DOUBT_RATIO)
   // позиція за посиланням може бути далеко в списку — показуємо його до неї включно
   const linkedIndex = linked ? found.indexOf(linked) : -1
   const visible = found.slice(0, Math.max(limit, linkedIndex + 1))
   const regions = useMemo(() => [...new Set(data.anomalies.map((a) => a.region).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'uk')), [data])
+
+  const categories = useMemo(() => [...new Set(data.anomalies.map((a) => a.category))].sort(), [data])
+  const filtered = Boolean(filters.query || filters.region || filters.category || filters.unit || filters.days)
 
   useEffect(() => {
     // розділи #about і #fix опиняються на місці лише після завантаження даних
@@ -137,8 +148,8 @@ function Browser({ data }: { data: SiteData }) {
 
   return (
     <section aria-label="Порівняння цін">
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="relative min-w-56 flex-1">
+      <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center">
+        <label className="relative col-span-2 min-w-56 flex-1">
           <span className="sr-only">Пошук</span>
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -155,15 +166,43 @@ function Browser({ data }: { data: SiteData }) {
             <option key={r}>{r}</option>
           ))}
         </select>
-        <select aria-label="Сортування" value={filters.sort} onChange={(e) => update({ sort: e.target.value as Sort })} className={selectClass}>
+        <select aria-label="Продукти" value={filters.category} onChange={(e) => update({ category: e.target.value })} className={cn(selectClass, 'max-w-full')}>
+          <option value="">Усі продукти</option>
+          {categories.map((c) => (
+            <option key={c} value={c}>
+              {CATEGORIES[c] ?? `ДК ${c}`}
+            </option>
+          ))}
+        </select>
+        <select aria-label="Період" value={filters.days} onChange={(e) => update({ days: Number(e.target.value) })} className={selectClass}>
+          <option value={0}>Усі {data.days} днів</option>
+          <option value={30}>Останні 30 днів</option>
+          <option value={7}>Останні 7 днів</option>
+        </select>
+        <select aria-label="Одиниця виміру" value={filters.unit} onChange={(e) => update({ unit: e.target.value })} className={selectClass}>
+          <option value="">кг і л</option>
+          {['KGM', 'LTR'].map((u) => (
+            <option key={u} value={u}>
+              лише {unitShort(u)}
+            </option>
+          ))}
+        </select>
+        <select aria-label="Сортування" value={filters.sort} onChange={(e) => update({ sort: e.target.value as Sort })} className={cn(selectClass, 'max-sm:col-span-2')}>
           <option value="date">Спершу нові</option>
           <option value="diff">Різниця в грн</option>
           <option value="ratio">Різниця в разах</option>
+          <option value="score">Бал незвичності</option>
         </select>
       </div>
 
       <p className="mt-3 text-sm text-muted-foreground tabular" role="status">
-        Знайдено: {int(all.length)}. На шкалі: сіра смуга – більшість цін, риска – звичайна ціна, крапка – ціна в цьому договорі.
+        Знайдено: {int(all.length)}.
+        {filtered && (
+          <button type="button" className={cn(link, 'mx-2 min-h-11 font-medium')} onClick={() => update({ ...NO_FILTERS, sort: filters.sort })}>
+            Скинути фільтри
+          </button>
+        )}{' '}
+        На шкалі: сіра смуга – більшість цін, риска – звичайна ціна, крапка – ціна в цьому договорі.
       </p>
       <div className="mt-2 overflow-hidden rounded-xl border bg-card">
         {visible.length ? (
@@ -251,7 +290,7 @@ function About() {
             половини вища. Це медіана. Ціни з ПДВ і без нього не змішуємо.
           </p>
           <p>У список потрапляють ціни, які в 1,5–5 разів вищі за медіану. Різницю від 3 разів показуємо окремо:
-            там може бути помилка в даних. Якщо надійно порівняти ні з чим, ціну
+            там може бути помилка в даних. Тип продукту у фільтрі – за кодом ДК 021, який указав замовник. Якщо надійно порівняти ні з чим, ціну
             не показуємо.</p>
         </Topic>
         <Topic title="Чому ціни відрізняються">

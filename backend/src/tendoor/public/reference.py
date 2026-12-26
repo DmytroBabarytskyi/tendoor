@@ -5,6 +5,7 @@ import re
 import pandas as pd
 
 from tendoor.public.comparable import MIN_ENTITIES, PACK_CLASSES, is_specific, price_range
+from tendoor.public.insight import buyer_prices, histogram, quantiles
 
 _CODE = re.compile(
     r"\(?\s*(?:код\s*)?(?:за\s*)?(?:єзс\s*)?(?:дк\s*)?(?:021[:\s-]*2015)?[\s:–-]*\d{8}-\d\)?", re.IGNORECASE
@@ -58,7 +59,16 @@ def typical_prices(items: pd.DataFrame) -> list[dict]:
             continue
         low, median, high = (round(float(p), 2) for p in found)
         products.setdefault(product, []).append(
-            {"unit": unit, "vat": vat == "True", "low": low, "median": median, "high": high, "buyers": buyers}
+            {
+                "unit": unit,
+                "vat": vat == "True",
+                "low": low,
+                "median": median,
+                "high": high,
+                "buyers": buyers,
+                "shares": quantiles(buyer_prices(g)),
+                "chart": histogram(buyer_prices(g), median, median * 2),
+            }
         )
     descriptions = df[df["product"].isin(products)].groupby("product")[["description", "entity"]]
     packs = {name for _, name in PACK_CLASSES}

@@ -1,27 +1,31 @@
-import { Search } from 'lucide-react'
+import { ChevronDown, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { int, money, unitShort } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { findProducts, type Product } from './data'
+import PriceCheck from './PriceCheck'
 
 const FIRST = 6
 const MORE = 20
 
-/** Довідник: скільки зазвичай платять за товар, без назв замовників. */
+/** Довідник звичайних цін і порівняння з власною; замовників тут не названо. */
 export default function TypicalPrices({ products }: { products: Product[] }) {
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(FIRST)
+  const [open, setOpen] = useState('')
   const found = useMemo(() => findProducts(products, query), [products, query])
   const visible = found.slice(0, limit)
 
   return (
     <section aria-labelledby="typical-title" id="typical" className="scroll-mt-4">
       <h2 id="typical-title" className="text-2xl font-semibold">
-        Скільки зазвичай платять
+        Перевірте свою ціну
       </h2>
       <p className="mt-2 max-w-2xl text-muted-foreground">
-        Знайдіть продукт і порівняйте з ціною у своєму договорі: з ПДВ чи без, як у ньому вказано. Половина замовників платить менше за вказану ціну, половина – більше.
+        Знайдіть продукт, впишіть ціну зі свого договору чи пропозиції й побачите її серед цін інших замовників. Вказана тут звичайна ціна –
+        серединна: половина замовників платить менше, половина – більше.
       </p>
       <label className="relative mt-4 block">
         <span className="sr-only">Пошук продукту</span>
@@ -41,7 +45,7 @@ export default function TypicalPrices({ products }: { products: Product[] }) {
         {visible.length ? (
           <ul>
             {visible.map((p) => (
-              <Row key={p.name} p={p} />
+              <Row key={p.name} p={p} open={open === p.name} onToggle={() => setOpen(open === p.name ? '' : p.name)} />
             ))}
           </ul>
         ) : (
@@ -61,31 +65,42 @@ export default function TypicalPrices({ products }: { products: Product[] }) {
   )
 }
 
-function Row({ p }: { p: Product }) {
+function Row({ p, open, onToggle }: { p: Product; open: boolean; onToggle: () => void }) {
   return (
-    <li className="grid gap-x-8 gap-y-2 border-b px-4 py-4 last:border-b-0 sm:px-6 md:grid-cols-[minmax(0,1fr)_24rem]">
-      <span className="font-medium break-words">{p.name}</span>
-      <ul className="space-y-2">
-        {p.prices.map((v) => {
-          const unit = unitShort(v.unit)
-          return (
-            <li key={`${v.unit}${v.vat}`} className="tabular">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+    <li className="border-b last:border-b-0">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="grid w-full gap-x-8 gap-y-2 px-4 py-4 text-left outline-none hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset sm:px-6 md:grid-cols-[minmax(0,1fr)_24rem]"
+      >
+        <span className="min-w-0">
+          <span className="block font-medium break-words">{p.name}</span>
+          <span className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-primary">
+            {open ? 'Згорнути' : 'Порівняти свою ціну'}
+            <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} />
+          </span>
+        </span>
+        <span className="block space-y-2">
+          {p.prices.map((v) => (
+            <span key={`${v.unit}${v.vat}`} className="block tabular">
+              <span className="flex flex-wrap items-baseline justify-between gap-x-3">
                 <span className="text-lg font-semibold">
                   {money(v.median)}{' '}
                   <span className="text-sm font-normal text-muted-foreground">
-                    грн/{unit} {v.vat ? 'з ПДВ' : 'без ПДВ'}
+                    грн/{unitShort(v.unit)} {v.vat ? 'з ПДВ' : 'без ПДВ'}
                   </span>
                 </span>
                 <span className="text-sm text-muted-foreground">замовників: {int(v.buyers)}</span>
-              </div>
-              <div className="text-sm text-muted-foreground">
+              </span>
+              <span className="block text-sm text-muted-foreground">
                 більшість цін – від {money(v.low)} до {money(v.high)} грн
-              </div>
-            </li>
-          )
-        })}
-      </ul>
+              </span>
+            </span>
+          ))}
+        </span>
+      </button>
+      {open && <PriceCheck product={p} />}
     </li>
   )
 }

@@ -23,13 +23,16 @@ REASON_UA = {
 HEADER = PatternFill("solid", fgColor="DAE8FC")
 
 
-def _sheet(ws, headers: list[str], rows: list[list], widths: list[int]) -> None:
+def fill_sheet(ws, headers: list[str], rows: list[list], widths: list[int]) -> None:
     ws.append(headers)
     for cell in ws[1]:
         cell.font, cell.fill = Font(bold=True), HEADER
         cell.alignment = Alignment(wrap_text=True, vertical="top")
     for row in rows:
         ws.append(row)
+        for cell in ws[ws.max_row]:
+            if cell.data_type == "f":  # опис із Prozorro, що починається з «=», — текст, а не формула
+                cell.data_type = "s"
     for i, w in enumerate(widths, 1):
         ws.column_dimensions[get_column_letter(i)].width = w
     ws.freeze_panes = "A2"
@@ -70,7 +73,7 @@ def build_xlsx(request: dict, run: dict, categories: list[dict], anomalies: list
     ws["A1"].font = Font(bold=True, size=14)
     ws.column_dimensions["A"].width, ws.column_dimensions["B"].width = 28, 60
 
-    _sheet(
+    fill_sheet(
         wb.create_sheet("Аномалії"),
         [
             "Ризик",
@@ -116,7 +119,7 @@ def build_xlsx(request: dict, run: dict, categories: list[dict], anomalies: list
         ],
         [8, 10, 12, 9, 13, 12, 50, 12, 40, 11, 20, 24, 11, 18, 22, 48, 45],
     )
-    _sheet(
+    fill_sheet(
         wb.create_sheet("Групи"),
         ["Код ДК 021", "Одиниця", "Ключові терміни", "Позицій", "Медіана, грн", "Аномалій"],
         [
