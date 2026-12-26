@@ -27,6 +27,7 @@ COLUMNS = [
     "vat_included",
     "date_published",
     "day",  # київська доба останньої зміни тендера (для завершених — доба завершення)
+    "entity_code",  # ЄДРПОУ замовника; порожньо в добах, зібраних до появи цього стовпця
 ]
 TEXT = {c: "string" for c in COLUMNS if c not in ("unit_price_base", "quantity_base")}
 
@@ -43,9 +44,12 @@ class Store:
         if not items.exists() and not state.exists():
             return cls(path)  # перший запуск
         # наявність лише одного файла — пошкоджене сховище: краще зупинитися, ніж мовчки почати спочатку
+        saved = pd.read_csv(items, dtype=TEXT, keep_default_na=False, na_values={"unit_price_base": [""]})
+        if "entity_code" not in saved:
+            saved["entity_code"] = pd.Series("", index=saved.index, dtype="string")
         return cls(
             path,
-            pd.read_csv(items, dtype=TEXT, keep_default_na=False, na_values={"unit_price_base": [""]}),
+            saved,
             json.loads(state.read_text(encoding="utf-8"))["days"],
         )
 

@@ -30,6 +30,15 @@ ABOUT = [
 ]
 
 
+def _doubts(a: dict) -> list[str]:
+    found = ["можлива помилка в одиниці виміру"] if a["ratio"] >= 3 or "pack" in a["doubts"] else []
+    if "average" in a["doubts"]:
+        found.append("можливо, середня ціна кількох сортів чи товарів")
+    if v := a["variant"]:
+        found.append(f"для товару «{v['name']}» звичні {v['low']}–{v['high']} грн")
+    return found
+
+
 def _day(iso: str) -> date:
     return date.fromisoformat(iso)
 
@@ -54,7 +63,7 @@ def write_table(data: dict, path: Path) -> None:
         [
             *("Товар", "Замовник", "Область", "Дата", "Ціна, грн", "Одиниця", "ПДВ", "Звичайна ціна, грн"),
             *("Різниця, разів", "Кількість", "Різниця, грн", "Замовників у порівнянні", "Бал незвичності"),
-            *("Що вплинуло на бал", "Можлива помилка в даних", "Пояснення замовника", "Prozorro"),
+            *("Що вплинуло на бал", "Можливе пояснення різниці", "Пояснення замовника", "Prozorro"),
         ],
         [
             [
@@ -62,7 +71,7 @@ def write_table(data: dict, path: Path) -> None:
                 *(UNIT_NAMES[a["unit"]], VAT[a["vat"]], a["median"], a["ratio"], a["quantity"], a["diff"]),
                 *(a["compared"], a["score"]),
                 "; ".join(f"{FACTOR_NAMES[f['name']]} {f['points']:+d}" for f in a["factors"]),
-                "так" if a["ratio"] >= 3 else "",
+                "; ".join(_doubts(a)),
                 a["note"],
                 f"https://prozorro.gov.ua/tender/{a['code']}",
             ]

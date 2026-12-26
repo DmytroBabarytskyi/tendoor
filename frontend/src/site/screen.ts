@@ -16,3 +16,20 @@ export function announceScreen() {
   h1.style.outline = 'none'
   h1.focus({ preventScroll: true })
 }
+
+/** Де було прокручено кожен відвіданий екран; номер екрана браузер зберігає разом з його адресою. */
+const places = new Map<string, number>()
+let current = ''
+history.scrollRestoration = 'manual'
+// popstate приходить, поки на екрані ще попередній вміст
+addEventListener('popstate', () => current && places.set(current, scrollY))
+
+/** «Назад» повертає на те саме місце списку, а новий екран відкривається згори. */
+export function enterScreen(target: HTMLElement | null) {
+  const visited = (history.state as { screen?: string } | null)?.screen
+  current = visited ?? `${Date.now()}-${places.size}`
+  if (!visited) history.replaceState({ ...history.state, screen: current }, '')
+  const place = places.get(current)
+  if (target && place === undefined) target.scrollIntoView()
+  else scrollTo(0, place ?? 0)
+}

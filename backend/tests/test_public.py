@@ -15,16 +15,22 @@ from tendoor.public import collect as collect_mod
 from tendoor.public import insight
 from tendoor.public.buyers import finish
 from tendoor.public.collect import collect, tender_rows
-from tendoor.public.comparable import is_specific, keywords
+from tendoor.public.comparable import is_average, is_specific, keywords, likely_variant, per_pack_ratio
 from tendoor.public.moderation import Moderation
-from tendoor.public.reference import typical_prices
+from tendoor.public.reference import _trend, typical_prices
 from tendoor.public.screening import clean_text, has_personal_data, is_frontline_hospital, is_military
 from tendoor.public.store import Store
 from tendoor.public.table import write_table
-from tendoor.public.verify import verify
+from tendoor.public.verify import names_other_goods, verify
 from tendoor.services.normalization import clean_description
 
 DAY = date(2026, 12, 16)
+
+
+@pytest.fixture(autouse=True)
+def small_days(monkeypatch):
+    """У тестах на добу припадає кілька закупівель, а не сотні."""
+    monkeypatch.setattr(collect_mod, "MIN_TENDERS", 1)
 
 
 def tender(
@@ -161,6 +167,66 @@ async def test_collect_skips_broken_day_and_retries_later(tmp_path):
     assert len(Store.load(tmp_path).items) == 11
 
 
+async def test_empty_feed_is_not_counted_as_collected_day(tmp_path, monkeypatch):
+    monkeypatch.setattr(collect_mod, "MIN_TENDERS", 2)
+    api = Api({"2026-12-16": ["a", "b"], "2026-12-15": ["c"]})
+    async with client(api) as c:
+        assert await collect(Store.load(tmp_path), c, 60, today=date(2026, 12, 17), window_days=2) == 1
+    assert list(Store.load(tmp_path).days) == ["2026-12-16"]
+
+
+def test_evidence_is_stored_without_repeats():
+    a, b = {"item_id": "a", "price": 1}, {"item_id": "b", "price": 2}
+    found = build_mod.compact([{"id": "x", "compared_with": [a, b]}, {"id": "y", "compared_with": [b]}])
+    assert found == {
+        "records": [{"id": "x", "compared_with": [0, 1]}, {"id": "y", "compared_with": [1]}],
+        "items": [a, b],
+    }
+
+
+def test_store_collected_before_entity_codes_still_loads(tmp_path):
+    store = Store(tmp_path)
+    rows = tender_rows(tender("a"), DAY, ["15"])
+    assert rows[0]["entity_code"] == "12345678"
+    store.add_day(DAY, rows, {"a"}, {})
+    store.items = store.items.drop(columns="entity_code")
+    store.save()
+    old = Store.load(tmp_path)
+    assert list(old.items["entity_code"]) == [""]
+    old.add_day(date(2026, 12, 17), tender_rows(tender("b"), date(2026, 12, 17), ["15"]), {"b"}, {})
+    assert list(old.items["entity_code"]) == ["", "12345678"]
+
+
+@pytest.mark.parametrize("code", ["1234567890", "00000000", "UA-123", "1"])
+def test_only_legal_entity_code_is_kept(code):
+    """Десятизначний код — податковий номер людини: його не зберігаємо."""
+    buyer = {"name": "Ліцей", "identifier": {"id": code}, "address": {"region": "Київська"}}
+    assert tender_rows(tender(procuringEntity=buyer), DAY, ["15"])[0]["entity_code"] == ""
+
+
+def test_buyers_are_told_apart_by_code():
+    rows = [
+        ("Ліцей 5", "Київська", "11111111"),
+        ("Ліцей 5", "Київська", "11111111"),
+        ("КЗ «Ліцей № 5» міської ради", "Київська", "11111111"),  # той самий заклад пише себе інакше
+        ("ліцей  «5»", "Київська", ""),  # зібрано до появи коду
+        ("Садок 1", "Київська", "22222222"),
+        ("Садок 1", "Київська", "33333333"),  # тезка в тій самій області
+        ("Садок 1", "Київська", ""),
+        ("Садок 1", "Львівська", "44444444"),
+    ]
+    names = build_mod._one_name(
+        pd.DataFrame(rows, columns=["entity", "region", "entity_code"]).astype("string")
+    )
+    assert list(names) == [
+        *["Ліцей 5"] * 4,
+        "Садок 1 (ЄДРПОУ 22222222)",
+        "Садок 1 (ЄДРПОУ 33333333)",
+        "Садок 1",
+        "Садок 1",
+    ]
+
+
 def test_store_with_missing_file_is_an_error(tmp_path):
     (tmp_path / "state.json").write_text('{"days": {}}', encoding="utf-8")
     with pytest.raises(FileNotFoundError):
@@ -170,7 +236,7 @@ def test_store_with_missing_file_is_an_error(tmp_path):
 def filled_store(tmp_path, prices: list[float]) -> Store:
     rows = [
         tender_rows(tender(f"t{i:03}", qty=100, amount=p * 100), DAY, ["15"])[0]
-        | {"entity": f"Ліцей {i % 40}"}
+        | {"entity": f"Ліцей {i % 40}", "entity_code": ""}
         for i, p in enumerate(prices)
     ]
     store = Store(tmp_path)
@@ -402,6 +468,9 @@ def contract(qty=10, amount=500, **over) -> dict:
     return {"id": "c1", "status": "active", "value": {"amount": amount}, "items": [item]} | over
 
 
+WHO = {"entity": "Ліцей", "description": "Хліб житній"}
+
+
 def priced_contract(price: float, amount: float) -> dict:
     doc = contract(amount=amount)
     doc["items"][0]["unit"]["value"] = {"amount": price}
@@ -433,6 +502,7 @@ async def test_records_follow_current_contract(current, quantity):
         return httpx.Response(200, json={"data": current}) if current else httpx.Response(404)
 
     record = {"id": "t1-i1", "code": "UA-t1", "price": 50.0, "quantity": 10.0, "diff": 1500, "vat": False}
+    record |= WHO
     async with ProzorroClient(base_url="https://api.test", transport=httpx.MockTransport(api)) as c:
         data, evidence, checked = await verify({"anomalies": [record]}, [{"id": "t1-i1"}], c)
     assert checked.keys() == (
@@ -480,6 +550,7 @@ def test_typical_prices_need_enough_buyers_and_stable_price():
                     "vat_included": "False",
                     "entity": [f"Ліцей {i}" for i in range(len(prices))],
                     "price": prices,
+                    "day": "2026-12-10",
                 }
             )
         )
@@ -489,10 +560,104 @@ def test_typical_prices_need_enough_buyers_and_stable_price():
     assert group([10.0, 100.0] * 5) == []
 
 
+@pytest.mark.parametrize(
+    ("title", "description", "other"),
+    [
+        ("рис, борошно, гречка, пшоно", "рис", True),
+        ("молочні продукти (молоко, сметана)", "молоко", True),
+        ("Сирні продукти (сир твердий, сир м'який)", "сир твердий", True),
+        ("Крупа Гречана / Рис / Булгур", "Крупа Гречана", True),
+        ("Сухарі панірувальні Panko", "сухарі панірувальні", True),
+        ("Молочні продукти різні (йогурт питний)", "йогурт", True),
+        ("Хліб із пшеничного борошна", "хліб", False),
+        ("ДК 021:2015 15810000-9 Хлібопродукти, свіжовипечені вироби", "печиво", False),
+        ("Цукор і супутні продукти (цукор)", "цукор-пісок", False),
+        ("Сир твердий 50%", "Сир твердий", False),
+        ("Молоко питне", "Молоко питне 2,5%", False),
+    ],
+)
+def test_title_reveals_other_goods(title, description, other):
+    assert names_other_goods(title, description) is other
+
+
+async def test_same_purchase_elsewhere_is_hidden_with_the_mixed_one():
+    """У назві однієї закупівлі сказано «Panko», в іншій закупівлі того самого закладу — ні."""
+
+    def api(request: httpx.Request) -> httpx.Response:
+        tid = request.url.path.rsplit("/", 1)[1]
+        if request.url.path.startswith("/tenders/"):
+            title = "Хліб житній, рис" if tid == "t1" else "Хліб житній"
+            return httpx.Response(200, json={"data": tender(tid, title=title)})
+        return httpx.Response(200, json={"data": contract()})
+
+    base = {"price": 50.0, "quantity": 10.0, "diff": 1500, "vat": False} | WHO
+    records = [
+        base | {"id": "t1-i1", "code": "UA-1"},
+        base | {"id": "t2-i1", "code": "UA-2"},
+        base | {"id": "t3-i1", "code": "UA-3", "entity": "Садок"},
+    ]
+    async with ProzorroClient(base_url="https://api.test", transport=httpx.MockTransport(api)) as c:
+        data, _, _ = await verify({"anomalies": records}, [], c)
+    assert [r["id"] for r in data["anomalies"]] == ["t3-i1"]
+
+
+@pytest.mark.parametrize(
+    ("price", "quantity", "average"),
+    [(10316.88 / 8.3, 8.3, True), (4820 / 43.167, 43.167, True), (48.5, 12.3, False), (60 / 1.2, 7, False)],
+)
+def test_average_price_of_several_goods(price, quantity, average):
+    assert is_average(price, quantity) is average
+
+
+def priced(prices: list[float], description: str) -> pd.DataFrame:
+    clean = clean_description(description)
+    return pd.DataFrame(
+        {
+            "price": prices,
+            "entity": [f"{description} {i}" for i in range(len(prices))],
+            "description": description,
+            "words": [keywords(description, clean)] * len(prices),
+            "unit": "KGM",
+            "vat_included": "False",
+        }
+    )
+
+
+def test_pasta_price_usual_for_durum_wheat_is_explained():
+    items = pd.concat([priced([44.0] * 9, "макарони"), priced([80.0, 90.0, 100.0] * 3, "макарони т.с.")])
+    plain = items.iloc[0]
+    found = likely_variant(pd.Series({**plain, "price": 95.0}), items)
+    assert found["name"] == "з твердих сортів пшениці" and found["high"] == 100
+    assert likely_variant(pd.Series({**plain, "price": 170.0}), items) is None
+    assert likely_variant(items.iloc[-1], items) is None
+
+
+def test_sachets_are_compared_per_sachet():
+    peers = priced([1000.0] * 8, "дріжджі сухі 11г")
+    small = priced([1500.0], "дріжджі сухі 8г").iloc[0]
+    assert per_pack_ratio(small, peers) == pytest.approx(12 / 11)
+    assert per_pack_ratio(priced([400.0], "дріжджі сухі 100г").iloc[0], peers) is None
+
+
+def test_yeast_without_kind_is_not_compared():
+    assert not keywords("Дріжджі 100 г", clean_description("Дріжджі 100 г"))
+    assert keywords("Дріжджі пресовані", clean_description("Дріжджі пресовані"))
+
+
+def test_trend_needs_enough_buyers_in_both_periods():
+    def group(n: int) -> pd.DataFrame:
+        old, new = priced([40.0] * n, "цукор"), priced([44.0] * 20, "цукор")
+        return pd.concat([old.assign(day="2026-11-01"), new.assign(day="2026-12-10")])
+
+    assert _trend(group(20), "2026-12-16") == [40.0, 44.0]
+    assert _trend(group(19), "2026-12-16") is None
+
+
 async def test_verified_records_survive_api_outage():
     api = httpx.MockTransport(lambda r: httpx.Response(404))
     records = [
-        {"id": f"t{i}-i1", "code": f"UA-{i}", "price": 50.0, "quantity": 10.0, "diff": 1500} for i in range(5)
+        {"id": f"t{i}-i1", "code": f"UA-{i}", "price": 50.0, "quantity": 10.0, "diff": 1500} | WHO
+        for i in range(5)
     ]
     known = {r["id"]: [50.0, 0.5] for r in records} | {"t9-i1": [50.0, 1.0]}  # t9 уже прибрано за скаргою
     async with ProzorroClient(base_url="https://api.test", transport=api) as c:
@@ -595,7 +760,7 @@ def test_buyers_show_usual_prices_and_only_checked_unusual_ones(tmp_path):
     found = finish(data["buyers"], shown)
     (product,) = found["products"]
     assert (product["name"], product["median"]) == ("Хліб житній", pytest.approx(52, abs=1))
-    rows = {name: (total, hidden, prices) for name, _, total, hidden, prices in found["buyers"]}
+    rows = {name: (total, hidden, prices) for name, _, total, hidden, prices, *_ in found["buyers"]}
     assert len(rows) == 40
     total, hidden, prices = rows["Ліцей 20"]  # t020, t060, … з ціною 50 і t300 з ціною 140
     assert (total, hidden) == (8, 0)
@@ -616,7 +781,9 @@ def test_price_that_failed_contract_check_is_not_shown_as_ordinary(tmp_path):
     row = next(p for b in data["buyers"]["buyers"] for p in b["prices"] if p["code"] == "UA-t007")
     found = finish(data["buyers"], [], {p["id"] for b in data["buyers"]["buyers"] for p in b["prices"]})
     assert row["check"] is False
-    assert all(not prices for *_, prices in found["buyers"])
+    assert all(not b[4] for b in found["buyers"])
+    # без цін лишаються назви товарів і посилання на закупівлі
+    assert found["buyers"][0][6][0][0] == "Хліб житній"
 
 
 def test_buyer_is_one_despite_letter_case_and_quotes(tmp_path):

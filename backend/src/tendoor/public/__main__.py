@@ -57,7 +57,7 @@ def main() -> None:
         build.write(data, args.out)
         table.write_table(data, args.out.with_name("tendoor.xlsx"))
         if args.evidence:
-            build.write(evidence, args.evidence)
+            build.write(build.compact(evidence), args.evidence)
         logging.info(
             "Позицій: %s, знайдено: %s, показано: %s", data["items"], len(found), len(data["anomalies"])
         )

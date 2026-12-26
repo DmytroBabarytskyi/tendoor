@@ -5,6 +5,7 @@
 """
 
 import logging
+import re
 import time
 from datetime import UTC, date, datetime, timedelta
 
@@ -35,6 +36,8 @@ MAX_AGE_DAYS = 180  # давно оголошені тендери, змінен
 MAX_ERROR_SHARE = 0.02
 MAX_FAILED_DAYS = 3  # стільки невдалих діб за запуск означають, що API недоступний
 BATCH = 200
+# найтихіша неділя дає близько 500 завершених закупівель; менше — API віддав порожню чи неповну стрічку
+MIN_TENDERS = 50
 MIN_FOOD_TENDERS = 30  # стільки закупівель продуктів без жодної позиції — змінився формат даних
 
 # код одиниці → (базова одиниця, множник); решта одиниць — самі собі базові (як у довіднику unit БД)
@@ -72,6 +75,8 @@ def tender_rows(doc: dict, day: date, prefixes: list[str]) -> list[dict]:
     if nt.currency != "UAH" or (day - published).days > MAX_AGE_DAYS:
         return []
     active = {c.prozorro_contract_id for c in nt.contracts if c.status == "active" and _adds_up(nt, c)}
+    # лише код юридичної особи (8 цифр): десятизначний — це податковий номер людини
+    edrpou = nt.entity.edrpou if re.fullmatch(r"(?!0{8})\d{8}", nt.entity.edrpou) else ""
     rows = []
     for it in nt.items:
         if (
@@ -97,6 +102,7 @@ def tender_rows(doc: dict, day: date, prefixes: list[str]) -> list[dict]:
                 "tender_code": nt.tender_code,
                 "entity": clean_text(nt.entity.name),
                 "region": nt.entity.region or "",
+                "entity_code": edrpou,
                 "description": clean_text(it.description),
                 "description_clean": it.description_clean,
                 "cpv_code": it.cpv_code,
@@ -118,6 +124,8 @@ async def collect_day(client: ProzorroClient, day: date, prefixes: list[str]) ->
     ids: dict[str, None] = {}
     async for page in client.feed(start, until, limit=1000, opt_fields="status"):
         ids |= dict.fromkeys(e.id for e in page.entries if e.status == "complete")
+    if len(ids) < MIN_TENDERS:
+        raise DayFailedError(f"у стрічці лише {len(ids)} завершених закупівель")
     todo, rows, errors, food = list(ids), [], 0, 0
     for i in range(0, len(todo), BATCH):
         batch = todo[i : i + BATCH]

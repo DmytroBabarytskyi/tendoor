@@ -22,9 +22,9 @@ const NAMES: [RegExp, string][] = [
   [/нов\S* розд\S*/, 'новорозділ'],
   [/нов\S* буг\S*/, 'новобуз'],
   [/судов\S* вишн\S*/, 'судововишн'],
-  [/(?<!\p{L})лубн[а-яі]*/u, 'лубен'],
-  [/(?<!\p{L})ромн[а-яі]*/u, 'ромен'],
-  [/(?<!\p{L})дубн[а-яі]*/u, 'дубен'],
+  [/(^|[^\p{L}])лубн[а-яі]*/u, '$1лубен'],
+  [/(^|[^\p{L}])ромн[а-яі]*/u, '$1ромен'],
+  [/(^|[^\p{L}])дубн[а-яі]*/u, '$1дубен'],
   [/ланівц[а-яі]*/, 'лановец'],
   [/дунаївц[а-яі]*/, 'дунаєвец'],
   [/підгайц[а-яі]*/, 'підгаєц'],
@@ -36,7 +36,7 @@ const NAMES: [RegExp, string][] = [
   [/днепр[а-я]*/, 'дніпро'],
   [/одесс[а-я]*/, 'одеса'],
   [/харьков[а-я]*/, 'харків'],
-  [/(?<!\p{L})киев[а-я]*/u, 'київ'],
+  [/(^|[^\p{L}])киев[а-я]*/u, '$1київ'],
   [/николаев[а-я]*/, 'миколаїв'],
   [/запорожь[а-я]*/, 'запоріжжя'],
   [/винниц[а-я]*/, 'вінниця'],
@@ -50,7 +50,7 @@ const NAMES: [RegExp, string][] = [
 const LATIN: Record<string, string> = { a: 'а', c: 'с', e: 'е', i: 'і', o: 'о', p: 'р', x: 'х', y: 'у', k: 'к', h: 'н', b: 'в', m: 'м', t: 'т' }
 const plain = (s: string) =>
   fold(s)
-    .replace(/(?<!\p{L})n(?=\s*\d)/gu, ' ')
+    .replace(/(^|[^\p{L}])n(?=\s*\d)/gu, '$1 ')
     .replace(/[aceiopxykhbmt]/g, (c) => LATIN[c])
     .replace(/[^\p{L}\p{N}-]+/gu, ' ')
     .trim()
@@ -79,7 +79,8 @@ function forms(w: string): string[] {
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const START = '(?<![\\p{L}\\p{N}])'
+// без (?<!…): в iOS до 16.4 такий вираз ламає весь сайт
+const START = '(?:^|[^\\p{L}\\p{N}])'
 /** Збіг лише з початку слова: «школа» не має знаходити «дошкільний». */
 const startsWord = (parts: string[]) => new RegExp(`${START}(${parts.map(escape).join('|')})`, 'u')
 
@@ -101,7 +102,7 @@ export function matcher(query: string): Matcher | undefined {
   const places: string[] = []
   const tests = words.map((word) => {
     // «5» має знаходити «№5», а не «№25»
-    if (/^\d+$/.test(word)) return new RegExp(`(?<!\\d)${word}(?!\\d)`)
+    if (/^\d+$/.test(word)) return new RegExp(`(?:^|\\D)${word}(?!\\d)`)
     const w = stem(word)
     const same = SAME.find(([re]) => re.test(w))?.[1] ?? (office && OFFICE.some((o) => w.startsWith(o)) ? OFFICE : undefined)
     if (same) return startsWord(same)
@@ -117,5 +118,12 @@ export function matcher(query: string): Matcher | undefined {
     namesPlaceIn: (region) => place?.test(plain(region)) ?? false,
   }
 }
+
+/** Слова запиту, які можуть бути назвою міста чи громади: без «школа», «відділ освіти» й номерів. */
+export const placeWords = (query: string) =>
+  plain(query)
+    .split(' ')
+    .filter((w) => w && !SERVICE.test(w) && !/\d/.test(w) && !/^освіт/.test(w) && ![...OFFICE, ...SCHOOL, 'дошкільн', 'заклад'].some((o) => w.startsWith(o)) && !SAME.some(([re]) => re.test(stem(w))))
+    .join(' ')
 
 export const searchText = (...parts: string[]) => plain(parts.join(' '))

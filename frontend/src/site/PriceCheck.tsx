@@ -1,9 +1,10 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Link2 } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { money, unitShort } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { checkPrice, mainPrice, parseNumber, type Pack, type Product } from './data'
+import CopyButton from './CopyButton'
+import { checkPrice, mainPrice, parseNumber, priceNote, productHash, type Pack, type Product, type SiteData } from './data'
 import PriceChart from './PriceChart'
 
 const SMALL: Record<string, string> = { KGM: 'г', LTR: 'мл' }
@@ -14,7 +15,7 @@ const PACKS: Record<string, Pack[]> = {
 const chip = 'inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
 /** Порівняння власної ціни з цінами інших замовників. Усе рахується в браузері, введене нікуди не надсилається. */
-export default function PriceCheck({ product, initial }: { product: Product; initial?: Pack }) {
+export default function PriceCheck({ product, period, initial }: { product: Product; period: Pick<SiteData, 'from' | 'to'>; initial?: Pack }) {
   const id = useId()
   const [index, setIndex] = useState(() => product.prices.indexOf(mainPrice(product)))
   const [paid, setPaid] = useState('')
@@ -23,6 +24,7 @@ export default function PriceCheck({ product, initial }: { product: Product; ini
   const unit = unitShort(v.unit)
   const sameUnit = product.prices.every((p) => p.unit === v.unit)
   const [sum, size] = [parseNumber(paid), parseNumber(pack.size)]
+  const url = `${location.origin}${location.pathname}${productHash(product.name)}`
   const price = sum && size ? sum / (pack.small ? size / 1000 : size) : undefined
 
   return (
@@ -74,6 +76,7 @@ export default function PriceCheck({ product, initial }: { product: Product; ini
                 {o.vat ? 'з ПДВ' : 'без ПДВ'}
               </label>
             ))}
+            <span className="text-sm text-muted-foreground">Виберіть, як у вашому договорі. Це різні замовники, тому ціна з ПДВ буває й нижчою.</span>
           </fieldset>
         )}
 
@@ -84,7 +87,19 @@ export default function PriceCheck({ product, initial }: { product: Product; ini
           <PriceChart chart={v.chart} median={v.median} price={price} label="ваша" />
         </div>
       </div>
-      <p className="mt-4 text-sm text-muted-foreground">
+      <div className="mt-2 flex flex-wrap gap-x-6">
+        <CopyButton text={() => priceNote(product, v, period, url, price)}>Скопіювати довідку про ціну</CopyButton>
+        <CopyButton text={() => url} icon={<Link2 className="size-4" />}>
+          Скопіювати посилання
+        </CopyButton>
+      </div>
+      {v.trend && (
+        <p className="mt-2 tabular">
+          Останні 30 днів – {money(v.trend[1])} грн, попередні 30 – {money(v.trend[0])} грн.{' '}
+          <span className="text-muted-foreground">Це не прогноз: замовники в ці місяці могли бути різні.</span>
+        </p>
+      )}
+      <p className="mt-2 text-sm text-muted-foreground">
         Порівнюємо з цінами {v.buyers} замовників. Це орієнтир: якість, доставка й обсяг можуть відрізнятися. Введене залишається у вашому
         браузері.
       </p>

@@ -66,6 +66,8 @@ _GRADES = {
     "к1": _ranked("перш", "[1і]", "катег"),
     "к2": _ranked("друг", "(?:2|іі)", "катег"),
 }
+# «макарони т.с.», «макаронні вироби тв»; в інших товарах «т/с» — томатний соус
+_DURUM = re.compile(r"\bт\s*[./\\]?\s*с\b|\bтв\b", re.IGNORECASE)
 # «2,5-3,2%» — окрема ознака, а не 3,2%
 _PERCENT = re.compile(r"(?:(\d+(?:[.,]\d+)?)\s*%?\s*[-–—]\s*)?(\d+(?:[.,]\d+)?)\s*%")
 # у дрібній фасовці кілограм коштує значно дорожче: стаканчик йогурту не порівнюємо з літром
@@ -86,6 +88,7 @@ _SAME = {
     "листя": {"лист"},
     **dict.fromkeys(("заморожений", "свіжоморожений"), {"морожений"}),
 }
+_YEAST = re.compile(r"сух|прес|свіж", re.IGNORECASE)
 _NO_GROATS = {"булгур", "кус", "арнаутка", "артек"}  # «крупа булгур» і «булгур»
 _FISH = {"хек", "оселедець", "скумбрія", "минтай", "хокий", "лосось", "тріска"}  # «риба хек» і «хек»
 _ABBR = re.compile(r"\b([а-яіїєґ])\s*[/\\]\s*([а-яіїєґ])\b", re.IGNORECASE)
@@ -140,7 +143,13 @@ def keywords(description: str, description_clean: str) -> frozenset[str]:
     size = pack_class(description)
     if found & _FORM_MATTERS:
         found |= {FORMS[w] for w in words if w in FORMS}
-    return _unify(found) | grades | percents | abbrs | ({size} if size else set())
+    out = _unify(found)
+    if "дріжджі" in out and not _YEAST.search(description):
+        return frozenset()  # сухі втричі дорожчі за пресовані
+    if "макарони" in out and _DURUM.search(description):
+        grades.add("тверді сорти")
+        abbrs.discard("т/с")
+    return out | grades | percents | abbrs | ({size} if size else set())
 
 
 def pack_class(description: str) -> str:
@@ -157,6 +166,49 @@ def _unify(words: frozenset[str]) -> frozenset[str]:
     if out & _FISH:
         out -= {"риба"}
     return out
+
+
+# загальна назва й дорожчий різновид, якого замовник міг не вказати
+VARIANTS = (
+    ("макарони", "тверді сорти", "з твердих сортів пшениці"),
+    ("йогурт", "питний", "питний"),
+    ("йогурт", PACK_CLASSES[1][1], "у стаканчиках до 250 г"),
+)
+
+
+def likely_variant(row: pd.Series, items: pd.DataFrame) -> dict | None:
+    """Різновид товару, для якого така ціна звична, якщо опис його не називає."""
+    for base, mark, name in VARIANTS:
+        if base not in row["words"] or mark in row["words"]:
+            continue
+        same = items[
+            (items["unit"] == row["unit"])
+            & (items["vat_included"] == row["vat_included"])
+            & (items["entity"] != row["entity"])
+        ]
+        same = same[[{base, mark} <= w for w in same["words"]]]
+        if same["entity"].nunique() < MIN_ENTITIES:
+            continue
+        low, high = np.exp(np.log(same["price"]).groupby(same["entity"]).median().quantile([0.1, 0.9]))
+        if row["price"] <= high:
+            return {"name": name, "low": round(float(low), 2), "high": round(float(high), 2)}
+    return None
+
+
+def per_pack_ratio(row: pd.Series, peers: pd.DataFrame) -> float | None:
+    """Різниця в ціні пакетика до 30 г: 8 г замість 11 г за ті самі гроші — не дорожча покупка."""
+    pack = parse_pack(row["description"])
+    if not pack or pack[0] > PACK_CLASSES[0][0]:
+        return None
+    sizes = [(parse_pack(d) or (np.nan,))[0] for d in peers["description"]]
+    return float(row["price"] * pack[0] / (peers["price"] * sizes).median())
+
+
+def is_average(price: float, quantity: float) -> bool:
+    """Сума договору не ділиться на кількість: це середня ціна кількох сортів чи товарів одним рядком."""
+    total = price * quantity
+    # суму могли записати й без ПДВ, хоча ціна з ПДВ (і навпаки)
+    return all(abs(round(price * k, 2) * quantity / k - total) > 0.011 for k in (1, 1.2, 1 / 1.2))
 
 
 def find_peers(row: pd.Series, items: pd.DataFrame) -> pd.DataFrame | None:

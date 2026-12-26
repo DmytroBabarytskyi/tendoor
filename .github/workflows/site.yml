@@ -124,7 +124,8 @@ jobs:
             url="git@github.com:${GITHUB_REPOSITORY_OWNER}/tendoor-data.git"
             archive="$RUNNER_TEMP/archive"
             if [ -n "$(git ls-remote --heads "$url" archive)" ]; then
-              git clone --quiet --depth 1 --branch archive "$url" "$archive"
+              # лише останній коміт без вмісту файлів: архів росте, а потрібно тільки дописати теку
+              git clone --quiet --depth 1 --filter=blob:none --sparse --branch archive "$url" "$archive"
             else
               git init --quiet --initial-branch archive "$archive"
               git -C "$archive" remote add origin "$url"
@@ -135,7 +136,7 @@ jobs:
             gzip -c "$GITHUB_WORKSPACE/frontend/dist-site/data.json" > "$dir/data.json.gz"
             gzip -c "$RUNNER_TEMP/evidence.json" > "$dir/evidence.json.gz"
             echo "$GITHUB_SHA" > "$dir/code-version.txt"
-            git add -A
+            git add --sparse "$dir"
             git commit --quiet -m "Показано $dir"
             git push --quiet origin archive
           fi

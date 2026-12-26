@@ -4,8 +4,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { date, int, money, unitShort } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { buyerHash, buyerLines, findBuyer, indexBuyers, isBuyerData, searchBuyers, type Buyer, type BuyerData, type Level, type Line } from './buyers'
+import { buyerHash, buyerLines, findBuyer, indexBuyers, officeQuery, isBuyerData, searchBuyers, type Buyer, type BuyerData, type Level, type Line } from './buyers'
 import { SITE } from './config'
+import { actionClass } from './CopyButton'
+import { LoadFailed } from './LoadFailed'
 import { plural, prozorroUrl, times, type Anomaly } from './data'
 import { announceScreen } from './screen'
 
@@ -29,11 +31,16 @@ export default function BuyerPrices({ anomalies, days, selected }: { anomalies: 
 
   const search = useDeferredValue(query) // друк у полі не чекає на пошук
   const ready = search.trim().length > 1
-  const index = useMemo(() => (data ? indexBuyers(data.buyers) : []), [data])
+  const index = useMemo(() => (data && ready ? indexBuyers(data.buyers) : []), [data, ready])
   const { found, elsewhere } = useMemo(() => (ready ? searchBuyers(index, search) : NOTHING), [index, search, ready])
+  // продукти для школи часто купує відділ освіти: пропонуємо його, лише якщо він тут є
+  const office = useMemo(() => {
+    const q = ready && (elsewhere || !found.length) ? officeQuery(search) : ''
+    return q && q !== search.trim() && searchBuyers(index, q).found.length ? q : ''
+  }, [index, search, ready, elsewhere, found])
   const buyer = selected && data ? findBuyer(data.buyers, selected) : undefined
 
-  if (failed) return <p className="rounded-lg border bg-card p-6">Не вдалося завантажити дані. Оновіть сторінку трохи пізніше.</p>
+  if (failed) return <LoadFailed />
   if (selected && !data)
     return (
       <p className="p-6 text-muted-foreground" role="status">
@@ -65,6 +72,11 @@ export default function BuyerPrices({ anomalies, days, selected }: { anomalies: 
         {!ready ? 'Продукти для школи чи садочка часто купує відділ освіти громади. Не знайшли заклад – шукайте відділ освіти.' : !data ? 'Завантаження…' : `Знайдено: ${int(found.length)}`}
       </p>
       {elsewhere && <p className="mt-3 rounded-lg border bg-card p-4">Саме в цьому місті такого закладу не знайшли. Ось схожі в області:</p>}
+      {office && (
+        <Button variant="outline" className="mt-3 h-auto min-h-11 w-full whitespace-normal" onClick={() => setQuery(office)}>
+          Можливо, продукти купує громада. Шукати «{office}»
+        </Button>
+      )}
       {ready && data && found.length === 0 && (
         <div className="mt-3 space-y-3 rounded-xl border bg-card p-6">
           <p className="font-medium">Не знайшли такого закладу.</p>
@@ -111,7 +123,7 @@ const LEVELS: [Level, string][] = [
 ]
 
 function Card({ buyer, data, days, anomalies }: { buyer: Buyer; data: BuyerData; days: number; anomalies: Anomaly[] }) {
-  const [name, region, total, hidden] = buyer
+  const [name, region, total, hidden, , code, goods] = buyer
   const lines = useMemo(() => buyerLines(buyer, data.products, anomalies), [buyer, data, anomalies])
   const of = (level: Level) => lines.filter((l) => l.level === level)
   const [above, usual, below] = [of('above'), of('usual'), of('below')]
@@ -120,11 +132,11 @@ function Card({ buyer, data, days, anomalies }: { buyer: Buyer; data: BuyerData;
 
   return (
     <>
-      <a href="#buyers" className="-ml-1 inline-flex min-h-11 items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline">
+      <a href="#buyers" className="-ml-1 inline-flex print:hidden min-h-11 items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline">
         <ArrowLeft className="size-4" /> Інший заклад
       </a>
       <h1 className="mt-1 text-xl font-semibold break-words sm:text-2xl">{name}</h1>
-      {region && <p className="mt-1 text-muted-foreground">{region}</p>}
+      {(region || code) && <p className="mt-1 text-muted-foreground tabular">{[region, code && !name.includes(code) && `ЄДРПОУ ${code}`].filter(Boolean).join('. ')}</p>}
 
       {lines.length > 0 ? (
         <>
@@ -144,7 +156,30 @@ function Card({ buyer, data, days, anomalies }: { buyer: Buyer; data: BuyerData;
           <Group title="Нижчі ціни" lines={below} open={!above.length && !usual.length} />
         </>
       ) : (
-        <p className="mt-5 rounded-xl border bg-card p-6">Порівняти поки нічого: таких самих товарів надто мало в інших замовників або їхні описи надто загальні.</p>
+        <div className="mt-5 space-y-3 rounded-xl border bg-card p-6">
+          <p className="font-medium">Порівняти ціни поки нічого.</p>
+          <p className="text-muted-foreground">
+            Це не означає, що з цінами щось не так: такі самі товари купує надто мало інших замовників, або їхні описи надто загальні. Частину продуктів для
+            закладу могла купувати громада.
+          </p>
+          {goods && goods.length > 0 && (
+            <>
+              <p>{total > goods.length ? 'Серед купленого:' : 'Куплено:'}</p>
+              <ul className="space-y-1">
+                {goods.map(([description, tender]) => (
+                  <li key={tender + description}>
+                    <a href={prozorroUrl(tender)} target="_blank" rel="noreferrer" className={cn(link, 'inline-block min-h-8 break-words')}>
+                      {description}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <a href="#check" className={cn(link, 'inline-flex min-h-11 items-center font-medium')}>
+            Подивитися звичайні ціни на продукти
+          </a>
+        </div>
       )}
       <div className="mt-4 space-y-2 text-sm text-muted-foreground">
         {hidden > 0 && (
@@ -183,8 +218,6 @@ function Group({ title, lines, open }: { title: string; lines: Line[]; open: boo
     </details>
   )
 }
-
-const actionClass = 'inline-flex min-h-11 items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline'
 
 function Actions({ buyer, counts }: { buyer: Buyer; counts: Record<Level, number> }) {
   const [copied, setCopied] = useState(false)
@@ -226,7 +259,11 @@ function Row({ l }: { l: Line }) {
         {l.level === 'below' && `нижче за ${usual}`}
         {l.level === 'usual' && `більшість платить від ${money(l.low)} до ${money(l.high)} грн`}
       </p>
-      {l.doubt && <p className="text-sm">Можлива помилка в даних: ціну за упаковку могли вказати як ціну за {unit}.</p>}
+      {l.why.map((w) => (
+        <p key={w} className="text-sm">
+          {w}
+        </p>
+      ))}
       <p className="flex flex-wrap items-center gap-x-5 text-sm text-muted-foreground tabular">
         <span>
           {date(l.date)}, {l.vat ? 'з ПДВ' : 'без ПДВ'}

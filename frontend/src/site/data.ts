@@ -1,3 +1,4 @@
+import { date, int, money, unitShort } from '@/lib/format'
 import { matcher, searchText } from './search'
 
 export type Peer = { description: string; entity: string; code: string; price: number; date: string }
@@ -35,6 +36,10 @@ export type Anomaly = {
   score: number
   factors: Factor[]
   chart: Chart
+  /** average – ціну пораховано із суми договору; pack – схоже, ціну за кілограм назвали ціною упаковки */
+  doubts: ('average' | 'pack')[]
+  /** дорожчий різновид товару, для якого така ціна звична, хоча в описі його не названо */
+  variant: { name: string; low: number; high: number } | null
   /** пояснення замовника, якщо він його надіслав */
   note: string
   peers: Peer[]
@@ -56,6 +61,8 @@ export type ProductPrice = {
   /** ціни, дешевше за які платять 0, 5, 10 … 100 % замовників */
   shares: number[]
   chart: Chart
+  /** медіани за попередні й останні 30 днів, якщо замовників досить */
+  trend: [previous: number, recent: number] | null
 }
 
 export type SiteData = {
@@ -65,6 +72,8 @@ export type SiteData = {
   days: number
   tenders: number
   items: number
+  /** усі області, з яких є закупівлі */
+  regions: string[]
   anomalies: Anomaly[]
   typical: Product[]
 }
@@ -107,12 +116,17 @@ export const queryWords = (query: string) =>
 /** Побутові назви, яких немає в описах закупівель. */
 const KITCHEN: [RegExp, RegExp][] = [
   [/^гречк|^гречнев/, /греч/],
-  [/^кур(к|ок|иц|ин)/, /(?<!\p{L})(кур(к[аиу](?!м)|яч|ят|ин)|філе кур|стегно кур)/u],
+  [/^кур(к|ок|иц|ин)/, /(^|[^\p{L}])(кур(к[аиу](?!м)|яч|ят|ин)|філе кур|стегно кур)/u],
+  [/^свинин/, /свин/],
+  [/^яловичин/, /ялович/],
   [/^вівсянк/, /вівсян/],
   [/^перловк/, /перлов/],
   [/^манк/, /манн/],
   [/^пшонк/, /пшон/],
-  [/^сол[іь]?$/, /(?<!\p{L})сіль/u],
+  [/^сол[іь]?$/, /(^|[^\p{L}])сіль/u],
+  [/^цукр$/, /цукор|цукр(?!\p{L}{3})/u],
+  [/^с[іо]к$/, /(^|[^\p{L}])(сік|сок[иу]?)(?!\p{L})/u],
+  [/^рисов/, /(^|[^\p{L}])рис(?!\p{L}{4})/u],
 ]
 
 /** Товари, у назві яких є всі слова запиту; ті, що починаються із запиту, – перші. */
@@ -120,14 +134,25 @@ export function findProducts(products: Product[], query: string): Product[] {
   const words = queryWords(query)
   if (!words.length) return products
   const search = (all: string[]) => {
-    const tests = all.map((w) => KITCHEN.find(([re]) => re.test(w))?.[1] ?? { test: (name: string) => name.includes(w) })
-    const starts = (p: Product) => (fold(p.name).startsWith(all[0]) ? 0 : ` ${fold(p.name)}`.includes(` ${all[0]}`) ? 1 : 2)
-    return products.filter((p) => tests.every((t) => t.test(fold(p.name)))).sort((a, b) => starts(a) - starts(b))
+    const places = all.map((w) => {
+      const kitchen = KITCHEN.find(([re]) => re.test(w))?.[1]
+      return (name: string) => (kitchen ? name.search(kitchen) : name.indexOf(w))
+    })
+    const starts = (p: Product) => {
+      const name = fold(p.name)
+      const at = places[0](name)
+      return at === 0 ? 0 : name[at] === ' ' || name[at - 1] === ' ' ? 1 : 2
+    }
+    return products.filter((p) => places.every((at) => at(fold(p.name)) >= 0)).sort((a, b) => starts(a) - starts(b))
   }
   const found = search(words)
   // «масло 82,5%»: такої жирності в довіднику немає, але масло є
   const named = words.filter((w) => !/\d/.test(w))
-  return found.length || !named.length ? found : search(named)
+  if (found.length || !named.length) return found
+  const similar = search(named)
+  // «крупа рисова» в довіднику просто «Рис»
+  const grain = named.filter((w) => !w.startsWith('круп'))
+  return similar.length || !grain.length ? similar : search(grain)
 }
 
 export function select(items: Anomaly[], f: Filters, today = ''): Anomaly[] {
@@ -160,6 +185,39 @@ export const prozorroUrl = (code: string) => `https://prozorro.gov.ua/tender/${e
 
 /** За такої різниці ціну часто внесено за упаковку, а не за кілограм чи літр. */
 export const UNIT_DOUBT_RATIO = 3
+
+/** Чим може пояснюватися різниця, крім вищої ціни; порожньо – очевидного пояснення немає. */
+export function explanations(a: Pick<Anomaly, 'ratio' | 'doubts' | 'variant' | 'unit'>): string[] {
+  const unit = unitShort(a.unit)
+  const out: string[] = []
+  if (a.variant)
+    out.push(`Якщо цей товар ${a.variant.name}, то така ціна звична: більшість платить від ${money(a.variant.low)} до ${money(a.variant.high)} грн/${unit}. В описі закупівлі різновид не вказано.`)
+  if (a.doubts.includes('average')) out.push(`Ціна за ${unit} не виходить у цілих копійках. Можливо, одним рядком записали кілька сортів або товарів, і це їхня середня ціна.`)
+  if (a.doubts.includes('pack') || a.ratio >= UNIT_DOUBT_RATIO) out.push(`Можлива помилка в даних: ціну за упаковку й ціну за ${unit} могли переплутати.`)
+  return out
+}
+
+const vatText = (vat: boolean) => (vat ? 'з ПДВ' : 'без ПДВ')
+
+/** Готове посилання на джерело для статті чи листа. */
+export const citation = (a: Anomaly, url: string, today: Date) =>
+  `${a.description}: ${money(a.price)} грн/${unitShort(a.unit)} ${vatText(a.vat)}, звичайна ціна – ${money(a.median)} грн (медіана ${int(a.compared)} інших замовників). ` +
+  `${a.entity}, закупівля ${a.code}, ${prozorroUrl(a.code)}. ` +
+  [...explanations(a), 'Вища ціна не є доказом порушення.'].join(' ') +
+  `\nДжерело: Tendoor, автоматичне порівняння відкритих даних Prozorro, переглянуто ${date(today)}. ${url}`
+
+/** Довідка про звичайну ціну, яку можна вставити в лист чи документ. */
+export function priceNote(p: Product, v: ProductPrice, period: Pick<SiteData, 'from' | 'to'>, url: string, own?: number) {
+  const unit = unitShort(v.unit)
+  return [
+    `${p.name}, ціна за ${unit}, ${vatText(v.vat)}.`,
+    `Звичайна ціна (медіана): ${money(v.median)} грн. Більшість замовників платить від ${money(v.low)} до ${money(v.high)} грн. Замовників у порівнянні: ${v.buyers}.`,
+    ...(v.trend ? [`Попередні 30 днів: ${money(v.trend[0])} грн, останні 30 днів: ${money(v.trend[1])} грн.`] : []),
+    ...(own ? [`Наша ціна: ${money(own)} грн/${unit}.`] : []),
+    `Джерело: договори в Prozorro з ${date(period.from)} до ${date(period.to)}, розрахунок Tendoor. Це орієнтир, а не офіційна ціна: якість, обсяг і доставка можуть відрізнятися.`,
+    url,
+  ].join('\n')
+}
 
 /** Номер стовпчика графіка, у який потрапляє ціна; -1 — ціна за межами графіка. */
 export function binOf(c: Chart, price: number) {
@@ -232,12 +290,36 @@ export function times(ratio: number): string {
 }
 
 export type View = 'check' | 'buyers' | 'records' | 'about' | 'full'
-export type Route = { view: View; id?: string; product?: string; buyer?: string }
+export type Route = { view: View; id?: string; product?: string; buyer?: string; filters?: Filters }
+
+/** Адреса добірки: у ній лише те, що відрізняється від початкового вигляду. */
+export function recordsHash(f: Filters): string {
+  const q = new URLSearchParams()
+  if (f.query.trim()) q.set('q', f.query.trim())
+  if (f.region) q.set('region', f.region)
+  if (f.category) q.set('cat', f.category)
+  if (f.days) q.set('days', String(f.days))
+  if (f.sort !== NO_FILTERS.sort) q.set('sort', f.sort)
+  return String(q) ? `#records?${q}` : '#records'
+}
+
+function readFilters(text: string): Filters {
+  const q = new URLSearchParams(text)
+  const sort = q.get('sort')
+  return {
+    query: q.get('q') ?? '',
+    region: q.get('region') ?? '',
+    category: q.get('cat') ?? '',
+    days: [7, 30].find((d) => String(d) === q.get('days')) ?? 0,
+    sort: sort === 'ratio' || sort === 'date' ? sort : NO_FILTERS.sort,
+  }
+}
 
 export const productHash = (name: string) => `#p=${encodeURIComponent(name)}`
 
 /** Який екран відкрити за адресою; невідома адреса – це посилання на запис. */
 export function route(hash: string): Route {
+  if (hash.startsWith('#records?')) return { view: 'records', filters: readFilters(hash.slice(9)) }
   let id: string
   try {
     id = decodeURIComponent(hash.replace(/^#/, '').replace(/%(?![0-9a-f]{2})/gi, '%25')) // «2,5%» могли вписати вручну

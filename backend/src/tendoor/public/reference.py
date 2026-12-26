@@ -2,10 +2,14 @@
 
 import re
 
+import numpy as np
 import pandas as pd
 
 from tendoor.public.comparable import FORMS, MIN_ENTITIES, PACK_CLASSES, is_specific, price_range
 from tendoor.public.insight import buyer_prices, histogram, quantiles
+
+TREND_DAYS = 30
+TREND_ENTITIES = 20  # менше замовників — різниця медіан випадкова, а не зміна цін
 
 _CODE = re.compile(
     r"\(?\s*(?:код\s*)?(?:за\s*)?(?:єзс\s*)?(?:дк\s*)?(?:021[:\s-]*2015)?[\s:–-]*\d{8}-\d\)?", re.IGNORECASE
@@ -62,10 +66,20 @@ def comparable_groups(items: pd.DataFrame) -> pd.DataFrame:
     return df[df["description"].map(is_specific).astype(bool)]
 
 
+def _trend(group: pd.DataFrame, last: str) -> list[float] | None:
+    """Медіани за попередні й останні `TREND_DAYS` діб; None — в одному з періодів замало замовників."""
+    middle = (pd.Timestamp(last) - pd.Timedelta(days=TREND_DAYS)).date().isoformat()
+    halves = [group[group["day"] <= middle], group[group["day"] > middle]]
+    if any(h["entity"].nunique() < TREND_ENTITIES for h in halves):
+        return None
+    return [round(float(np.exp(np.median(np.log(buyer_prices(h))))), 2) for h in halves]
+
+
 def typical_prices(items: pd.DataFrame) -> list[dict]:
     """Товари з достатньою кількістю замовників і стійкою ціною, найпоширеніші — перші."""
     df = comparable_groups(items)
     keys = ["product", "unit", "vat_included"]
+    last = max(items["day"], default="")
     products: dict[str, list[dict]] = {}
     for (product, unit, vat), g in df.groupby(keys):
         buyers = int(g["entity"].nunique())
@@ -83,6 +97,7 @@ def typical_prices(items: pd.DataFrame) -> list[dict]:
                 "buyers": buyers,
                 "shares": quantiles(buyer_prices(g)),
                 "chart": histogram(buyer_prices(g), median, median * 2),
+                "trend": _trend(g, last),
             }
         )
     descriptions = df[df["product"].isin(products)].groupby("product")[["description", "entity"]]

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { buyerHash, buyerLines, findBuyer, indexBuyers, levelOf, searchBuyers, type Buyer } from './buyers'
+import { buyerHash, buyerLines, findBuyer, indexBuyers, levelOf, officeQuery, searchBuyers, type Buyer } from './buyers'
 import { route, type Anomaly } from './data'
 
 const buyer = (name: string, region = 'Полтавська область', prices = 1): Buyer => [name, region, 5, 0, Array.from({ length: prices }, (_, i) => [0, i + 1, '2026-12-01', 'UA-1'])]
@@ -49,6 +49,14 @@ it('посилання на заклад відкриває саме його', 
   expect(findBuyer(buyers, `${buyers[1][0]}|${buyers[1][1]}`)).toBe(buyers[1])
 })
 
+it('посилання за ЄДРПОУ переживає зміну назви, а старе посилання діє далі', () => {
+  const before = buyers[0]
+  const now: Buyer = [before[0], before[1], before[2], before[3], before[4], '12345678']
+  expect(buyerHash(now)).toBe('#z=12345678')
+  expect(findBuyer([buyers[1], now], '12345678')).toBe(now)
+  expect(findBuyer([buyers[1], now], route(buyerHash(before)).buyer!)).toBe(now)
+})
+
 it('порівнює ціну з межами', () => {
   const p = { name: 'Цукор', unit: 'KGM', vat: false, low: 30, median: 35, high: 42, buyers: 9 }
   expect([29, 30, 42, 43].map((x) => levelOf(x, p))).toEqual(['below', 'usual', 'usual', 'above'])
@@ -76,6 +84,12 @@ it('розуміє звичайні фрази', () => {
   expect(hit('в')).toEqual([])
 })
 
+it('пропонує відділ освіти того самого міста', () => {
+  expect(officeQuery('школа 5 м. Полтава')).toBe('відділ освіти полтава')
+  expect(officeQuery('садок у Кривому Розі')).toBe('відділ освіти кривому розі')
+  for (const q of ['школа 5', 'ліцей №7', 'відділ освіти']) expect(officeQuery(q)).toBe('')
+})
+
 it('попереджає, що знайдено заклади іншого міста', () => {
   const all = [buyer('Кременчуцький ліцей №5 Кременчуцької міської ради'), buyer('Ліцей №7 Полтавської міської ради')]
   expect(find(all, 'школа 5 Полтава').elsewhere).toBe(true)
@@ -86,10 +100,10 @@ it('попереджає, що знайдено заклади іншого мі
 
 it('картка закладу не повторює ту саму ціну й попереджає про ймовірну помилку', () => {
   const p = { name: 'Макарони', unit: 'KGM', vat: false, low: 30, median: 40, high: 60, buyers: 90 }
-  const record = (id: string, price: number) => ({ id, entity: 'Ліцей', region: 'О', description: 'макарони', unit: 'KGM', vat: false, price, median: 42, low: 30, high: 60, date: '2026-12-01', code: 'UA-1' }) as Anomaly
+  const record = (id: string, price: number) => ({ id, entity: 'Ліцей', region: 'О', description: 'макарони', unit: 'KGM', vat: false, price, median: 42, low: 30, high: 60, date: '2026-12-01', code: 'UA-1', ratio: price / 42, doubts: [], variant: null }) as unknown as Anomaly
   const b: Buyer = ['Ліцей', 'О', 9, 0, [[0, 130, '2026-12-01', 'UA-1', 'a'], [0, 41, '2026-12-01', 'UA-2']]]
   const lines = buyerLines(b, [p], [record('a', 130), record('twin', 130), record('other', 90), { ...record('x', 99), entity: 'Інший' }])
-  expect(lines.map((l) => [l.price, l.median, l.level, l.doubt, l.record])).toEqual([
+  expect(lines.map((l) => [l.price, l.median, l.level, l.why.length > 0, l.record])).toEqual([
     [130, 42, 'above', true, 'a'],
     [90, 42, 'above', false, 'other'],
     [41, 40, 'usual', false, undefined],

@@ -1,6 +1,7 @@
 """Остання перевірка перед показом: чи не змінили сторони договір після того, як ми зібрали закупівлю."""
 
 import logging
+import re
 
 from tendoor.infra.prozorro import ProzorroClient
 from tendoor.public.build import MIN_DIFF
@@ -9,6 +10,29 @@ log = logging.getLogger(__name__)
 
 MAX_FAILED_SHARE = 0.1  # більше невдалих запитів — API недоступний, сайт не оновлюємо
 TOLERANCE = 0.01
+
+
+# товари, з яких починаються частини переліку в назві закупівлі: «рис, борошно, гречка»
+_GOODS = re.compile(
+    r"(молок|сметан|йогурт|кефір|ряжанк|сир\b|масл[оа]\b|борошн|цук(?=[ор])|сіль\b|рис\b|олі[яї]\b|греч|булгур|пшон|кус"
+    r"|сочев|артек|хліб\b|сік\b|макарон)\w*\W*([^\W\d]*)",
+    re.IGNORECASE,
+)
+# різновид, який замовник назвав лише в заголовку
+_SUBTYPE = re.compile(r"panko|панко|питн|тверд\w* сорт|безлактоз|безглютен|органічн", re.IGNORECASE)
+
+
+def names_other_goods(title: str, description: str) -> bool:
+    """Чи видно з назви закупівлі, що єдиний рядок договору охоплює інші товари або дорожчий різновид."""
+    title, description = title.lower().replace("’", "'"), description.lower().replace("’", "'")
+    if any(m not in description for m in _SUBTYPE.findall(title)):
+        return True
+    kinds: dict[str, set[str]] = {}
+    for part in re.split(r"[,;/()\n«»\"]", title):
+        if found := _GOODS.match(part.strip()):
+            kinds.setdefault(found[1], set()).add(found[2])
+    # «сир твердий, сир м'який»: той самий товар у двох різновидах
+    return any(good not in description or len(sub - {""}) > 1 for good, sub in kinds.items())
 
 
 def _amount(value: dict | None) -> float:
@@ -67,7 +91,7 @@ async def verify(
     flat = [c for cs in refs.values() for c in cs]
     contracts = dict(zip(flat, await client.get_contracts(flat), strict=True))
 
-    kept, failed = [], 0
+    kept, failed, mixed = [], 0, set()
     for r in records:
         tid = r["id"].split("-", 1)[0]
         found = [contracts[c] for c in refs.get(tid, [])]
@@ -79,13 +103,21 @@ async def verify(
                 continue
         else:
             scale = current_scale(r, docs[tid], found)
+            if len(docs[tid]["items"]) == 1 and names_other_goods(
+                docs[tid].get("title") or "", r["description"]
+            ):
+                log.info("%s: у назві закупівлі інший товар: %s", r["code"], docs[tid]["title"])
+                mixed.add((r["entity"], r["description"], r["price"]))
+                scale = None
         if scale is None:
-            log.info("%s: договір змінено, запис не показуємо", r["code"])
+            log.info("%s: запис не пройшов звірки", r["code"])
             continue
         checked[r["id"]] = [r["price"], scale]
         r = r | {"quantity": round(r["quantity"] * scale, 4), "diff": round(r["diff"] * scale)}
         if r["diff"] >= MIN_DIFF:
             kept.append(r)
+    # той самий заклад, товар і ціна в іншій закупівлі — той самий різновид, хоч там його й не названо
+    kept = [r for r in kept if (r["entity"], r["description"], r["price"]) not in mixed]
     if failed > max(3, MAX_FAILED_SHARE * len(records)):
         raise RuntimeError(f"не вдалося звірити {failed} із {len(records)} записів")
     shown = {r["id"] for r in kept}

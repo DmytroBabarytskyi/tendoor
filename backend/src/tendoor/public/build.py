@@ -12,8 +12,11 @@ from tendoor.public.comparable import (
     MIN_RATIO,
     UNITS,
     find_peers,
+    is_average,
     is_specific,
     keywords,
+    likely_variant,
+    per_pack_ratio,
     price_range,
 )
 from tendoor.public.insight import buyer_prices, factors, histogram
@@ -74,16 +77,32 @@ _LATIN = str.maketrans("aceiopxyhkbmt", "асеіорхунквмт")
 
 
 def _one_name(items: pd.DataFrame) -> pd.Series:
-    """Той самий замовник пише себе по-різному (регістр, лапки, латинське «C»): беремо найчастіший запис."""
+    """Одна назва для одного замовника: він пише себе по-різному, тож беремо найчастіший запис.
+
+    Тотожність визначає ЄДРПОУ, а де його ще не зібрано — назва без регістру, лапок і латинських «двійників».
+    Різним закладам з однаковою назвою в тій самій області дописуємо код, щоб їхні ціни не змішувалися.
+    """
     key = (
         items["entity"].str.lower().str.translate(_LATIN).str.replace(r"[\W_]+", " ", regex=True).str.strip()
     )
+    code = items["entity_code"].fillna("")
+    known = pd.DataFrame({"key": key, "region": items["region"], "code": code})[code != ""].drop_duplicates()
+    same_name = known.groupby(["key", "region"])["code"].agg(["nunique", "first"])
+    own = same_name[same_name["nunique"] == 1]["first"].to_dict()
+    twins = set(same_name.index[same_name["nunique"] > 1])
+    pairs = list(zip(key, items["region"], code, strict=True))
+    # рядок без коду належить єдиному відомому закладу з такою назвою
+    key = pd.Series([c or own.get((k, r), k) for k, r, c in pairs], index=items.index)
     # за однакової частоти — не великими літерами: так назву легше читати
     counts = items.groupby([key.rename("key"), "region", "entity"]).size().rename("n").reset_index()
     counts["caps"] = counts["entity"].str.isupper()
     best = counts.sort_values(["n", "caps", "entity"], ascending=[False, True, True])
     names = best.drop_duplicates(["key", "region"]).set_index(["key", "region"])["entity"]
-    return pd.Series(names.loc[list(zip(key, items["region"], strict=True))].to_numpy(), index=items.index)
+    found = names.loc[list(zip(key, items["region"], strict=True))]
+    out = [
+        f"{n} (ЄДРПОУ {c})" if c and (k, r) in twins else n for n, (k, r, c) in zip(found, pairs, strict=True)
+    ]
+    return pd.Series(out, index=items.index)
 
 
 def build(
@@ -108,7 +127,7 @@ def build(
         "day",
     ]
     items = res.items.merge(
-        df[[*cols, "unit_price_base", "quantity_base"]], on="item_id", validate="one_to_one"
+        df[[*cols, "unit_price_base", "quantity_base", "price_source"]], on="item_id", validate="one_to_one"
     )
     items = items[items["unit"].isin(UNITS)].copy()
     # обсяг в одиницях, у яких порівнюється ціна (після перерахунку фасовки)
@@ -129,6 +148,13 @@ def build(
         ratio, diff = r["price"] / median, (r["price"] - median) * r["qty"]
         if not MIN_RATIO <= ratio < MAX_RATIO or r["price"] <= high or diff < MIN_DIFF:
             continue
+        if (per_pack_ratio(r, peers) or ratio) < MIN_RATIO:
+            continue
+        doubts = []
+        if r["price_source"] == "contract" and is_average(r["unit_price_base"], r["quantity_base"]):
+            doubts.append("average")
+        if r["pack_converted"] and low <= r["unit_price_base"] <= high:
+            doubts.append("pack")  # схоже, замовник назвав ціну за кілограм, а не за упаковку
         others = buyer_prices(peers)
         out.append(
             {
@@ -150,6 +176,8 @@ def build(
                 "vat": r["vat_included"] == "True",
                 "compared": int(peers["entity"].nunique()),
                 "note": moderation.notes.get(r["tender_code"], ""),
+                "doubts": doubts,
+                "variant": likely_variant(r, items),
                 "category": str(r["cpv_code"])[:3],
                 "score": round(r["risk"]),
                 "factors": factors(r["contributions"]),
@@ -168,11 +196,25 @@ def build(
         "days": len(store.days),
         "tenders": int(df["tender_id"].nunique()),
         "items": len(df),
+        "regions": sorted({r for r in df["region"] if r}),
         "anomalies": out,
         "typical": typical_prices(items),
         "buyers": buyer_list(items, df),  # окремий файл: див. `buyers.finish`
     }
     return data, evidence
+
+
+def compact(evidence: list[dict]) -> dict:
+    """Ті самі докази без повторів: одну закупівлю порівняно з багатьма записами, а архів зберігає її раз.
+
+    compared_with — номери закупівель у списку items, від 0.
+    """
+    items = {p["item_id"]: p for e in evidence for p in e["compared_with"]}
+    at = {item_id: i for i, item_id in enumerate(items)}
+    records = [
+        {"id": e["id"], "compared_with": [at[p["item_id"]] for p in e["compared_with"]]} for e in evidence
+    ]
+    return {"records": records, "items": list(items.values())}
 
 
 def write(data: dict | list, path: Path) -> None:

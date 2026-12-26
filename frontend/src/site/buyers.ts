@@ -1,17 +1,17 @@
-import { UNIT_DOUBT_RATIO, type Anomaly } from './data'
-import { matcher, searchText } from './search'
+import { explanations, type Anomaly } from './data'
+import { matcher, placeWords, searchText } from './search'
 
 export type BuyerProduct = { name: string; unit: string; vat: boolean; low: number; median: number; high: number; buyers: number }
 /** [номер продукту, ціна, дата, код закупівлі, запис у списку вищих цін] */
 export type BuyerPrice = [product: number, price: number, date: string, code: string, record?: string]
-/** [назва, область, товарів у закупівлях, прихованих цін, ціни] */
-export type Buyer = [name: string, region: string, total: number, hidden: number, prices: BuyerPrice[]]
+/** [назва, область, товарів у закупівлях, прихованих цін, ціни, ЄДРПОУ або '', останні товари, якщо цін немає] */
+export type Buyer = [name: string, region: string, total: number, hidden: number, prices: BuyerPrice[], code?: string, goods?: [description: string, code: string][]]
 export type BuyerData = { products: BuyerProduct[]; buyers: Buyer[] }
 
 export const isBuyerData = (d: unknown): d is BuyerData =>
   typeof d === 'object' && d !== null && Array.isArray((d as BuyerData).buyers) && Array.isArray((d as BuyerData).products)
 
-/** Короткий сталий номер закладу для посилань: офіційна назва в адресі займала б до тисячі символів (cyrb53). */
+/** Номер закладу для посилань, доки не відомий ЄДРПОУ: офіційна назва в адресі займала б до тисячі символів (cyrb53). */
 export function buyerId([name, region]: Buyer): string {
   let a = 0xdeadbeef
   let b = 0x41c6ce57
@@ -25,10 +25,10 @@ export function buyerId([name, region]: Buyer): string {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36)
 }
 
-export const buyerHash = (b: Buyer) => `#z=${buyerId(b)}`
-/** Заклад за номером або за назвою з областю (так виглядали перші посилання). */
+export const buyerHash = (b: Buyer) => `#z=${b[5] || buyerId(b)}`
+/** Заклад за ЄДРПОУ, номером або за назвою з областю (так виглядали перші посилання). */
 export const findBuyer = (buyers: Buyer[], key: string) =>
-  key.includes('|') ? buyers.find(([name, region]) => `${name}|${region}` === key) : buyers.find((b) => buyerId(b) === key)
+  key.includes('|') ? buyers.find(([name, region]) => `${name}|${region}` === key) : (buyers.find((b) => b[5] === key) ?? buyers.find((b) => buyerId(b) === key))
 
 export type Indexed = { buyer: Buyer; text: string }
 /** Тексти для пошуку готуємо один раз: на кожну літеру запиту це було б повільно. */
@@ -49,6 +49,12 @@ export function searchBuyers(index: Indexed[], query: string): { found: Buyer[];
   }
 }
 
+/** Запит про відділ освіти того самого міста: продукти для шкіл часто купує він. */
+export function officeQuery(query: string): string {
+  const place = placeWords(query)
+  return place ? `відділ освіти ${place}` : ''
+}
+
 export type Level = 'above' | 'usual' | 'below'
 export const levelOf = (price: number, p: BuyerProduct): Level => (price > p.high ? 'above' : price < p.low ? 'below' : 'usual')
 
@@ -65,20 +71,20 @@ export type Line = {
   code: string
   record?: string
   level: Level
-  /** різниця така велика, що ймовірна помилка в даних */
-  doubt: boolean
+  /** чим може пояснюватися вища ціна */
+  why: string[]
 }
 
 /** Рядки картки закладу, узгоджені зі списком вищих цін: ті самі записи, медіани й застереження. */
 export function buyerLines([name, region, , , prices]: Buyer, products: BuyerProduct[], anomalies: Anomaly[]): Line[] {
   const byId = new Map(anomalies.filter((a) => a.entity === name && a.region === region).map((a) => [a.id, a]))
-  const line = (l: Omit<Line, 'doubt'>): Line => ({ ...l, doubt: l.level === 'above' && l.price / l.median >= UNIT_DOUBT_RATIO })
+  const line = (l: Omit<Line, 'why'>, a?: Anomaly): Line => ({ ...l, why: a ? explanations(a) : [] })
   const own = prices.map(([i, price, date, code, id]) => {
     const p = products[i]
     const record = id && byId.get(id)
     if (record) {
       const { median, low, high } = record
-      return line({ key: `${i}-${price}`, name: p.name, unit: p.unit, vat: p.vat, price, median, low, high, date, code, record: id, level: 'above' })
+      return line({ key: `${i}-${price}`, name: p.name, unit: p.unit, vat: p.vat, price, median, low, high, date, code, record: id, level: 'above' }, record)
     }
     const { median, low, high } = p
     return line({ key: `${i}-${price}`, name: p.name, unit: p.unit, vat: p.vat, price, median, low, high, date, code, level: levelOf(price, p) })
@@ -87,6 +93,6 @@ export function buyerLines([name, region, , , prices]: Buyer, products: BuyerPro
   const shown = new Set(own.filter((l) => l.record).map((l) => `${l.unit}|${l.vat}|${l.price}`))
   const rest = [...byId.values()]
     .filter((a) => !shown.has(`${a.unit}|${a.vat}|${a.price}`))
-    .map((a) => line({ key: a.id, name: a.description, unit: a.unit, vat: a.vat, price: a.price, median: a.median, low: a.low, high: a.high, date: a.date, code: a.code, record: a.id, level: 'above' }))
+    .map((a) => line({ key: a.id, name: a.description, unit: a.unit, vat: a.vat, price: a.price, median: a.median, low: a.low, high: a.high, date: a.date, code: a.code, record: a.id, level: 'above' }, a))
   return [...own, ...rest].sort((a, b) => b.price / b.median - a.price / a.median)
 }

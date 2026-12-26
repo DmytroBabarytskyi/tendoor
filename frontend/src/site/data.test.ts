@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { NO_FILTERS, binOf, checkPrice, findProducts, isSiteData, parseNumber, place, route, select, shareBelow, splitPack, staleDays, times, type Anomaly, type Chart, type ProductPrice, plural } from './data'
+import { NO_FILTERS, binOf, checkPrice, citation, explanations, findProducts, priceNote, recordsHash, isSiteData, parseNumber, place, route, select, shareBelow, splitPack, staleDays, times, type Anomaly, type Chart, type ProductPrice, plural } from './data'
 
 const item = (over: Partial<Anomaly>): Anomaly => ({
   id: '1', code: 'UA-1', description: 'М’ясо яловиче', entity: 'Ліцей №1', region: 'Київська область', date: '2026-12-10',
-  unit: 'KGM', converted: false, vat: false, price: 300, median: 100, low: 80, high: 120, ratio: 3, quantity: 10, diff: 2000, compared: 50, cheaper: 49, category: '151', score: 90, factors: [], chart: { from: 50, to: 300, counts: [], outside: 0 }, note: '', peers: [], ...over,
+  unit: 'KGM', converted: false, vat: false, price: 300, median: 100, low: 80, high: 120, ratio: 3, quantity: 10, diff: 2000, compared: 50, cheaper: 49, category: '151', score: 90, factors: [], chart: { from: 50, to: 300, counts: [], outside: 0 }, doubts: [], variant: null, note: '', peers: [], ...over,
 })
 const base = { ...NO_FILTERS, sort: 'diff' } as const
 
@@ -43,7 +43,7 @@ it('довідник шукає за всіма словами, назви з п
   for (const q of ['м’ясо', 'мясо', 'М‘ЯСО']) expect(names(q)).toEqual(["М'ясо куряче"])
   expect(names('масла вершкового')).toEqual(['Масло вершкове'])
   expect(names('масла')).toEqual(['Масло вершкове'])
-  expect(names('цукру')).toEqual(['Сік без цукру'])
+  expect(names('цукру')).toEqual(['Цукор', 'Сік без цукру'])
   const forms = ['Олія', 'Макарони', 'Сир твердий'].map((name) => ({ name, prices: [] }))
   for (const [i, q] of ['олії', 'макаронів', 'сиру твердого'].entries()) expect(findProducts(forms, q)).toEqual([forms[i]])
   expect(findProducts([{ name: 'Молоко 2,5%', prices: [] }], 'молока 2.5')).toHaveLength(1)
@@ -62,7 +62,7 @@ it('вік даних рахується від кінця останньої д
 describe('перевірка власної ціни', () => {
   const chart: Chart = { from: 10, to: 30, counts: [5, 10, 5, 1], outside: 0 }
   const v: ProductPrice = {
-    unit: 'KGM', vat: false, low: 12, median: 20, high: 28, buyers: 21, chart, shares: Array.from({ length: 21 }, (_, i) => 10 + i),
+    unit: 'KGM', vat: false, low: 12, median: 20, high: 28, buyers: 21, chart, trend: null, shares: Array.from({ length: 21 }, (_, i) => 10 + i),
   }
   it('читає числа, як їх пишуть люди', () => {
     expect(['48,50', '1 234.5', '0,2', ',5', '7'].map(parseNumber)).toEqual([48.5, 1234.5, 0.2, 0.5, 7])
@@ -115,9 +115,42 @@ it('знаходить продукти за побутовими назвами
   expect([names('гречка'), names('курка'), names('солі'), names('масло 82,5%')]).toEqual([['Крупа гречана'], ['Куряче філе'], ['Сіль кухонна'], ['Масло вершкове']])
 })
 
+it('знає відмінки коротких назв', () => {
+  const list = ['Фруктові соки', 'Сік яблучний', 'Цукор-пісок', 'Рис', 'Крупа гречана', 'Сухарі панірувальні'].map((name) => ({ name, prices: [] }))
+  const names = (q: string) => findProducts(list, q).map((p) => p.name)
+  for (const q of ['сік', 'соку', 'соки']) expect([q, names(q)]).toEqual([q, ['Сік яблучний', 'Фруктові соки']])
+  expect([names('цукру'), names('крупа рисова'), names('рису'), names('крупа гречана')]).toEqual([['Цукор-пісок'], ['Рис'], ['Рис'], ['Крупа гречана']])
+})
+
 it('розуміє ціну з одиницею й відсоток у посиланні', () => {
   expect([parseNumber('120 грн'), parseNumber('48,50₴'), parseNumber('грн')]).toEqual([120, 48.5, undefined])
   expect(route('#p=Молоко 2,5%')).toEqual({ view: 'check', product: 'Молоко 2,5%' })
+})
+
+it('фільтри переживають посилання', () => {
+  expect(recordsHash(NO_FILTERS)).toBe('#records')
+  const f = { query: 'сир & масло', region: 'Полтавська область', category: '155', days: 30, sort: 'date' } as const
+  expect(route(recordsHash(f))).toEqual({ view: 'records', filters: f })
+  expect(route('#records?days=5&sort=x&region=%')).toEqual({ view: 'records', filters: { ...NO_FILTERS, region: '%' } })
+})
+
+it('називає ймовірне пояснення різниці', () => {
+  expect(explanations(item({ ratio: 2 }))).toEqual([])
+  expect(explanations(item({ ratio: 3 }))).toHaveLength(1)
+  expect(explanations(item({ ratio: 3, doubts: ['pack'] }))).toHaveLength(1)
+  const pasta = item({ ratio: 2, doubts: ['average'], variant: { name: 'з твердих сортів пшениці', low: 55, high: 134 } })
+  expect(explanations(pasta)).toHaveLength(2)
+  expect(explanations(pasta)[0]).toContain('від 55 до 134 грн/кг')
+})
+
+it('довідка й цитата містять джерело, період і застереження', () => {
+  const period = { from: '2026-10-27', to: '2026-12-25' }
+  const v: ProductPrice = { unit: 'KGM', vat: false, low: 300, median: 435.5, high: 580, buyers: 413, shares: [], trend: [440, 432], chart: { from: 1, to: 2, counts: [], outside: 0 } }
+  const note = priceNote({ name: 'Масло вершкове', prices: [v] }, v, period, 'https://x/#p=1', 520)
+  for (const part of ['435,5 грн', 'від 300 до 580', '413', '27.10.2026', '25.12.2026', 'Наша ціна: 520', 'а не офіційна ціна', 'https://x/#p=1']) expect(note).toContain(part)
+  expect(priceNote({ name: 'М', prices: [v] }, { ...v, trend: null }, period, '')).not.toMatch(/Наша ціна|Попередні/)
+  const quote = citation(item({ ratio: 2 }), 'https://x/#1', new Date('2026-12-26T12:00:00'))
+  for (const part of ['UA-1', '300 грн/кг без ПДВ', 'не є доказом порушення', '26.12.2026', 'https://x/#1']) expect(quote).toContain(part)
 })
 
 it('узгоджує слово з числом', () => {

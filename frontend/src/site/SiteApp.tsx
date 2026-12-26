@@ -1,34 +1,43 @@
-import { ArrowRight, Download, Heart, Moon, Search, Sun } from 'lucide-react'
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { ArrowRight, Download, Heart, Link2, Moon, Search, Sun } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Logo from '@/components/Logo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { date, int } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/theme/context'
-import AnomalyRow from './AnomalyRow'
+import AnomalyRow, { Record } from './AnomalyRow'
 import { SITE } from './config'
-import { CATEGORIES, NO_FILTERS, UNIT_DOUBT_RATIO, isSiteData, route, select, staleDays, type Filters, type SiteData, type Sort, type View } from './data'
+import CopyButton, { actionClass } from './CopyButton'
+import { CATEGORIES, NO_FILTERS, explanations, isSiteData, plural, route, recordsHash, select, staleDays, type Filters, type SiteData, type Sort, type View } from './data'
 import BuyerPrices from './BuyerPrices'
 import FullVersion from './FullVersion'
-import { announceScreen } from './screen'
-import TypicalPrices from './TypicalPrices'
+import { LoadFailed } from './LoadFailed'
+import { announceScreen, enterScreen } from './screen'
+import TypicalPrices, { CheckIntro } from './TypicalPrices'
 
 const PAGE = 25
 const selectClass =
   'h-11 w-full min-w-0 rounded-md border border-foreground/50 bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm'
 
-const getHash = () => location.hash
-const onHash = (changed: () => void) => {
-  addEventListener('hashchange', changed)
-  return () => removeEventListener('hashchange', changed)
+// рахуємо переходи, а не порівнюємо адреси: фільтри змінюють адресу без переходу
+let visits = 0
+const getVisits = () => visits
+const onVisit = (changed: () => void) => {
+  const listen = () => {
+    visits++
+    changed()
+  }
+  addEventListener('hashchange', listen)
+  return () => removeEventListener('hashchange', listen)
 }
 
 export default function SiteApp() {
   const [data, setData] = useState<SiteData | null>(null)
   const [failed, setFailed] = useState(false)
-  const hash = useSyncExternalStore(onHash, getHash)
-  const { view, id, product, buyer } = useMemo(() => route(hash), [hash])
+  const visit = useSyncExternalStore(onVisit, getVisits)
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- адресу перечитуємо після кожного переходу
+  const { view, id, product, buyer, filters } = useMemo(() => route(location.hash), [visit])
 
   useEffect(() => {
     // no-cache: браузер щоразу звіряє версію, тож нові дані видно одразу після оновлення
@@ -39,28 +48,33 @@ export default function SiteApp() {
   }, [])
 
   const ready = Boolean(data) || view === 'about' || view === 'full'
-  useEffect(() => {
+  // до малювання: коротший екран сам зсунув би прокрутку, і місце попереднього загубилося б
+  useLayoutEffect(() => {
     const target = id && document.getElementById(id)
-    if (target) target.scrollIntoView()
-    else scrollTo(0, 0)
-    if (ready && !target) announceScreen()
-  }, [view, id, product, buyer, ready])
+    if (!ready) return
+    enterScreen(target || null)
+    announceScreen()
+  }, [visit, id, ready])
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-4 sm:px-6">
       <Header view={view} />
       <main className="flex-1 py-6 sm:py-10">
+        {data && view !== 'about' && view !== 'full' && <Stale to={data.to} />}
         {view === 'about' && <About />}
         {view === 'full' && <FullVersion />}
-        {!ready && failed && <p className="rounded-lg border bg-card p-6">Не вдалося завантажити дані. Оновіть сторінку трохи пізніше.</p>}
+        {!ready && failed && <LoadFailed />}
         {!ready && !failed && (
-          <p className="p-6 text-muted-foreground" role="status">
-            Завантаження…
-          </p>
+          <div className="mx-auto max-w-2xl">
+            {view === 'check' && !product && <CheckIntro />}
+            <p className="py-6 text-muted-foreground" role="status">
+              Завантаження…
+            </p>
+          </div>
         )}
         {data && view === 'check' && (
           <div className="mx-auto max-w-2xl">
-            <TypicalPrices products={data.typical} selected={product} />
+            <TypicalPrices products={data.typical} period={data} selected={product} />
             {!product && (
               <a href="#buyers" className="mt-8 flex min-h-14 items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 font-medium hover:bg-accent/40">
                 Подивитися ціни своєї школи чи садочка
@@ -75,8 +89,9 @@ export default function SiteApp() {
             <BuyerPrices anomalies={data.anomalies} days={data.days} selected={buyer} />
           </div>
         )}
-        {/* key: посилання на інший запис відкриває його в новому списку */}
-        {data && view === 'records' && <Records key={id ?? ''} data={data} linkedId={id} />}
+        {/* key: кожен перехід читає фільтри з адреси заново */}
+        {data && view === 'records' && !id && <Records key={visit} data={data} initial={filters ?? NO_FILTERS} />}
+        {data && view === 'records' && id && <LinkedRecord data={data} id={id} />}
       </main>
       <Footer />
     </div>
@@ -95,7 +110,7 @@ function Header({ view }: { view: View }) {
   const { resolved, setTheme } = useTheme()
   const dark = resolved === 'dark'
   return (
-    <header className="flex flex-wrap items-center justify-between gap-x-6 border-b pt-3">
+    <header className="print:hidden flex flex-wrap items-center justify-between gap-x-6 border-b pt-3">
       <a href="#check" className="pb-3" aria-label="Tendoor, на початок">
         <Logo subtitle={false} />
       </a>
@@ -123,42 +138,77 @@ function Header({ view }: { view: View }) {
   )
 }
 
-function Freshness({ data }: { data: SiteData }) {
+/** Застарілі дані видно на кожному екрані з цінами: люди приходять і за прямими посиланнями. */
+function Stale({ to }: { to: string }) {
   const [now] = useState(() => new Date())
-  const stale = staleDays(data.to, now)
+  const days = staleDays(to, now)
+  if (days <= 3) return null
   return (
-    <p className="mt-6 text-sm text-muted-foreground tabular">
-      Дані Prozorro: {int(data.items)} товарів у закупівлях з {date(data.from)} до {date(data.to)}.
-      {stale > 3 && <strong className="ml-1 font-medium text-warning">Дані не оновлювалися {stale} дн.</strong>}
+    <p className="mb-6 rounded-lg border border-warning bg-card px-4 py-3 text-sm" role="status">
+      Дані не оновлювалися {days} {plural(days, 'день', 'дні', 'днів')}: показано закупівлі до {date(to)}.
     </p>
   )
 }
 
-function Records({ data, linkedId }: { data: SiteData; linkedId?: string }) {
-  const linked = useMemo(() => data.anomalies.find((a) => a.id === linkedId), [data, linkedId])
-  const [filters, setFilters] = useState(NO_FILTERS)
-  const [openId, setOpenId] = useState<string | null>(linked?.id ?? null)
-  const [limit, setLimit] = useState(PAGE)
+function Freshness({ data }: { data: SiteData }) {
+  return (
+    <p className="mt-6 text-sm text-muted-foreground tabular">
+      Дані Prozorro: {int(data.items)} товарів у закупівлях з {date(data.from)} до {date(data.to)}.
+    </p>
+  )
+}
+
+function LinkedRecord({ data, id }: { data: SiteData; id: string }) {
+  const record = data.anomalies.find((a) => a.id === id)
+  return (
+    <div className="mx-auto max-w-3xl">
+      {record ? (
+        <Record a={record} />
+      ) : (
+        <>
+          <h1 className="text-2xl font-semibold">Цього запису вже немає</h1>
+          <p className="mt-2 text-muted-foreground">Він старший за {data.days} днів, договір змінили або запис прибрано.</p>
+          <a href="#records" className={cn(link, 'mt-2 inline-flex min-h-11 items-center font-medium')}>
+            Усі вищі ціни
+          </a>
+        </>
+      )}
+    </div>
+  )
+}
+
+type Saved = { limit?: number; open?: string | null } | null
+
+function Records({ data, initial }: { data: SiteData; initial: Filters }) {
+  // «Назад» повертає той самий список: фільтри – в адресі, решта – у записі історії браузера
+  const [saved] = useState(() => history.state as Saved)
+  const [filters, setFilters] = useState(initial)
+  const [openId, setOpenId] = useState<string | null>(saved?.open ?? null)
+  const [limit, setLimit] = useState(saved?.limit ?? PAGE)
+  useEffect(() => {
+    // не на кожну літеру: Safari обмежує кількість змін адреси
+    const t = setTimeout(() => history.replaceState({ ...history.state, limit, open: openId }, '', recordsHash(filters)), 200)
+    return () => clearTimeout(t)
+  }, [filters, limit, openId])
 
   const all = useMemo(() => select(data.anomalies, filters, data.to), [data, filters])
-  const found = all.filter((a) => a.ratio < UNIT_DOUBT_RATIO)
-  const doubtful = all.filter((a) => a.ratio >= UNIT_DOUBT_RATIO)
-  // позиція за посиланням може бути далеко в списку — показуємо його до неї включно
-  const linkedIndex = linked ? found.indexOf(linked) : -1
-  const visible = found.slice(0, Math.max(limit, linkedIndex + 1))
-  const regions = useMemo(() => [...new Set(data.anomalies.map((a) => a.region).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'uk')), [data])
+  const found = all.filter((a) => !explanations(a).length)
+  const explained = all.filter((a) => explanations(a).length)
+  const visible = found.slice(0, limit)
+  const regions = useMemo(() => {
+    const count = new Map(data.regions.map((r) => [r, 0]))
+    for (const a of data.anomalies) if (a.region) count.set(a.region, (count.get(a.region) ?? 0) + 1)
+    return [...count].sort((a, b) => a[0].localeCompare(b[0], 'uk'))
+  }, [data])
   const categories = useMemo(() => [...new Set(data.anomalies.map((a) => a.category))].sort(), [data])
   const extra = Number(Boolean(filters.category)) + Number(filters.days > 0)
+  const filtered = recordsHash({ ...filters, sort: NO_FILTERS.sort }) !== '#records'
 
   const update = (part: Partial<Filters>) => {
     setFilters((f) => ({ ...f, ...part }))
     setLimit(PAGE)
   }
-  const toggle = (id: string) => {
-    const next = openId === id ? null : id
-    setOpenId(next)
-    history.replaceState(null, '', next ? `#${encodeURIComponent(next)}` : '#records')
-  }
+  const toggle = (id: string) => setOpenId(openId === id ? null : id)
 
   return (
     <>
@@ -167,7 +217,6 @@ function Records({ data, linkedId }: { data: SiteData; linkedId?: string }) {
         Договори за {data.days} днів, де продукт коштує щонайменше в 1,5 раза дорожче, ніж в інших. Вища ціна не є доказом порушення: перш ніж
         робити висновки, перегляньте документи в Prozorro.
       </p>
-      {linkedId && !linked && <p className="mt-4 rounded-lg border bg-card p-4">Цього запису вже немає: він старший за {data.days} днів або його прибрано.</p>}
 
       <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-[minmax(0,1fr)_14rem_12rem]">
         <label className="relative col-span-2 md:col-span-1">
@@ -177,8 +226,10 @@ function Records({ data, linkedId }: { data: SiteData; linkedId?: string }) {
         </label>
         <select aria-label="Область" value={filters.region} onChange={(e) => update({ region: e.target.value })} className={selectClass}>
           <option value="">Уся Україна</option>
-          {regions.map((r) => (
-            <option key={r}>{r}</option>
+          {regions.map(([r, n]) => (
+            <option key={r} value={r}>
+              {r} ({n})
+            </option>
           ))}
         </select>
         <select aria-label="Сортування" value={filters.sort} onChange={(e) => update({ sort: e.target.value as Sort })} className={selectClass}>
@@ -209,11 +260,18 @@ function Records({ data, linkedId }: { data: SiteData; linkedId?: string }) {
       <div className="flex flex-wrap items-center justify-between gap-x-6">
         <p className="text-sm text-muted-foreground tabular" role="status">
           Договорів: {int(found.length)}
-          {doubtful.length > 0 && `. Ще ${int(doubtful.length)} з можливою помилкою в даних – унизу`}
+          {explained.length > 0 && `. Ще ${int(explained.length)} з імовірним поясненням – унизу`}
         </p>
-        <a href="./tendoor.xlsx" download={`tendoor-${data.to}.xlsx`} className={cn(link, 'inline-flex min-h-11 items-center gap-1.5 text-sm font-medium')}>
-          <Download className="size-4" /> Завантажити все в Excel
-        </a>
+        <div className="flex flex-wrap gap-x-6 text-sm">
+          {filtered && all.length > 0 && (
+            <CopyButton text={() => `${location.origin}${location.pathname}${recordsHash(filters)}`} icon={<Link2 className="size-4" />}>
+              Посилання на добірку
+            </CopyButton>
+          )}
+          <a href="./tendoor.xlsx" download={`tendoor-${data.to}.xlsx`} className={actionClass}>
+            <Download className="size-4" /> {filtered ? 'Excel: уся Україна' : 'Завантажити все в Excel'}
+          </a>
+        </div>
       </div>
 
       {visible.length > 0 && (
@@ -225,7 +283,7 @@ function Records({ data, linkedId }: { data: SiteData; linkedId?: string }) {
       )}
       {!all.length && (
         <div className="space-y-3 rounded-xl border bg-card p-6">
-          <p className="font-medium">У списку вищих цін такого немає.</p>
+          <p className="font-medium">{filters.region && !filters.query ? `${filters.region}: таких записів немає.` : 'У списку вищих цін такого немає.'}</p>
           <p className="text-muted-foreground">
             Це не означає, що всі ціни звичайні: тут лише договори, які вдалося надійно порівняти. Решту цін закладу шукайте на екрані{' '}
             <a className={link} href="#buyers">
@@ -243,14 +301,15 @@ function Records({ data, linkedId }: { data: SiteData; linkedId?: string }) {
           Показати ще
         </Button>
       )}
-      {doubtful.length > 0 && (
-        <details className="mt-8" open={(linked && doubtful.includes(linked)) || !found.length || undefined}>
-          <summary className="flex min-h-11 cursor-pointer items-center text-lg font-semibold">Можлива помилка в даних: {int(doubtful.length)}</summary>
+      {explained.length > 0 && (
+        <details className="mt-8" open={!found.length || explained.some((a) => a.id === openId) || undefined}>
+          <summary className="flex min-h-11 cursor-pointer items-center text-lg font-semibold">Є імовірне пояснення: {int(explained.length)}</summary>
           <p className="max-w-3xl text-sm text-muted-foreground">
-            Тут ціна вища за звичайну від 3 разів. Часто це означає, що замовник указав ціну за упаковку як ціну за кілограм або літр.
+            Наприклад, макарони могли бути з твердих сортів, хоча замовник цього не вказав, або ціну за упаковку записали як ціну за кілограм. Пояснення – у кожному
+            записі.
           </p>
           <ul className="mt-4 overflow-hidden rounded-xl border bg-card">
-            {doubtful.map((a) => (
+            {explained.map((a) => (
               <AnomalyRow key={a.id} a={a} open={openId === a.id} onToggle={() => toggle(a.id)} />
             ))}
           </ul>
@@ -304,14 +363,14 @@ function About() {
             Беремо замовників із таким самим описом товару, зводимо ціни до кілограма або літра й знаходимо середину: у половини ціна нижча, у
             половини вища. Це медіана. Ціни з ПДВ і без нього не змішуємо.
           </p>
-          <p>У список потрапляють ціни, які в 1,5–5 разів вищі за медіану. Різницю від 3 разів показуємо окремо:
-            там може бути помилка в даних. Тип продукту у фільтрі – за кодом ДК 021, який указав замовник. Якщо надійно порівняти ні з чим, ціну
+          <p>У список потрапляють ціни, які в 1,5–5 разів вищі за медіану. Окремо показуємо записи з імовірним поясненням: дорожчий різновид товару, середня ціна
+            кількох товарів в одному рядку чи помилка в одиниці виміру. Тип продукту у фільтрі – за кодом ДК 021, який указав замовник. Якщо надійно порівняти ні з чим, ціну
             не показуємо.</p>
         </Topic>
         <Topic title="Ціни одного закладу">
           <p>
             На екрані «Мій заклад» видно всі ціни, які можна порівняти: звичайні, вищі й нижчі. Ціни, що відрізняються від звичайних у 1,5 раза й більше, показуємо там
-            лише після звірки з чинним договором. Заклади розрізняємо за назвою та областю.
+            лише після звірки з чинним договором. Заклади розрізняємо за назвою та областю, а в новіших закупівлях – за кодом ЄДРПОУ.
           </p>
         </Topic>
         <Topic title="Чому ціни відрізняються">
@@ -348,7 +407,7 @@ function About() {
 
 function Footer() {
   return (
-    <footer className="space-y-6 border-t py-8 text-sm text-muted-foreground">
+    <footer className="print:hidden space-y-6 border-t py-8 text-sm text-muted-foreground">
       <div className="flex flex-wrap items-center justify-between gap-6">
         <div>
           <p className="text-foreground tabular">Сервер коштував {int(SITE.serverCostTotal)} грн (разом)</p>

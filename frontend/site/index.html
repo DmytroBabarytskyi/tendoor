@@ -9,6 +9,7 @@
     <meta name="theme-color" content="#1b1916" media="(prefers-color-scheme: dark)" />
     <title>Tendoor – ціни на продукти в публічних закупівлях</title>
     <meta name="description" content="Порівняння цін на продукти харчування за відкритими даними Prozorro. Розрахунок автоматичний і може містити неточності." />
+    <link rel="canonical" href="https://dmytrobabarytskyi.github.io/tendoor/" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="uk_UA" />
     <meta property="og:title" content="Tendoor – ціни на продукти в публічних закупівлях" />
@@ -29,7 +30,17 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- видно, доки завантажується програма, і тим, у кого вона не працює; далі вміст замінює React -->
+    <div id="root">
+      <main class="mx-auto max-w-2xl px-4 py-10">
+        <h1 class="text-3xl leading-tight font-semibold text-balance sm:text-4xl">Tendoor: ціни на продукти в публічних закупівлях</h1>
+        <p class="mt-2 text-muted-foreground sm:text-lg">
+          Скільки школи, садочки й лікарні України зазвичай платять за масло, крупи, м’ясо, молоко та інші продукти. Порівняйте свою ціну зі
+          звичайною або знайдіть свій заклад. За відкритими даними Prozorro, безкоштовно.
+        </p>
+        <noscript><p class="mt-6">Щоб порівняти ціни, увімкніть у браузері JavaScript. <a class="underline" href="./tendoor.xlsx">Таблиця Excel</a> доступна й без нього.</p></noscript>
+      </main>
+    </div>
     <script type="module" src="../src/site/main.tsx"></script>
   </body>
 </html>

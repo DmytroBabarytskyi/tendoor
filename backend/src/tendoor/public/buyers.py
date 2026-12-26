@@ -11,6 +11,7 @@ from tendoor.public.comparable import MIN_ENTITIES, MIN_RATIO, price_range
 from tendoor.public.reference import comparable_groups, product_name
 
 MIN_SHOWN_RATIO = 0.5  # ще нижча ціна — найчастіше помилка в одиниці виміру або кількості
+MAX_GOODS = 3  # назв куплених товарів, коли порівняти ціни закладу ні з чим
 KEYS = ["product", "unit", "vat_included"]
 
 
@@ -53,7 +54,8 @@ def buyer_list(items: pd.DataFrame, bought: pd.DataFrame) -> dict:
     priced = priced.sort_values(["day", "item_id"], ascending=False)
     found_by = dict(list(priced.groupby(["entity", "region"])))
     buyers = []
-    for key, total in bought.groupby(["entity", "region"]).size().items():
+    newest = bought.sort_values(["day", "item_id"], ascending=False)
+    for key, all_goods in newest.groupby(["entity", "region"]):
         rows = found_by.get(key, empty)
         if rows.empty and not _PUBLIC.search(key[0]):
             continue
@@ -61,7 +63,12 @@ def buyer_list(items: pd.DataFrame, bought: pd.DataFrame) -> dict:
             {
                 "name": key[0],
                 "region": key[1],
-                "total": int(total),
+                "total": len(all_goods),
+                "code": max(all_goods["entity_code"].fillna("")),
+                "goods": all_goods.drop_duplicates("description")[["description", "tender_code"]]
+                .head(MAX_GOODS)
+                .to_numpy()
+                .tolist(),
                 "prices": [
                     {
                         "product": int(r["ref"]),
@@ -97,5 +104,6 @@ def finish(data: dict, anomalies: list[dict], rejected: set[str] = frozenset()) 
             [p["product"], p["price"], p["date"], p["code"], *([p["id"]] if p["id"] in shown else [])]
             for p in kept
         ]
-        buyers.append([b["name"], b["region"], b["total"], len(unique) - len(kept), rows])
+        goods = [] if rows else [b["goods"]]  # без цін картка показує хоча б, що заклад купував
+        buyers.append([b["name"], b["region"], b["total"], len(unique) - len(kept), rows, b["code"], *goods])
     return {"products": data["products"], "buyers": buyers}
