@@ -7,12 +7,11 @@ import re
 
 import pandas as pd
 
-from tendoor.public.comparable import MIN_ENTITIES, MIN_RATIO, price_range
-from tendoor.public.reference import comparable_groups, product_name
+from tendoor.public.comparable import MIN_RATIO
+from tendoor.public.reference import priced_groups
 
 MIN_SHOWN_RATIO = 0.5  # ще нижча ціна — найчастіше помилка в одиниці виміру або кількості
 MAX_GOODS = 3  # назв куплених товарів, коли порівняти ціни закладу ні з чим
-KEYS = ["product", "unit", "vat_included"]
 
 
 # заклад без порівнюваних цін показуємо в пошуку, лише якщо його справді можуть шукати люди
@@ -28,27 +27,21 @@ def buyer_list(items: pd.DataFrame, bought: pd.DataFrame) -> dict:
 
     items — позиції, чию ціну можна зводити до кілограма чи літра; bought — усі куплені продукти.
     """
-    df = comparable_groups(items)
-    names = {p: product_name(p, g) for p, g in df.groupby("product")[["description", "entity"]]}
     products, parts = [], []
-    for (product, unit, vat), g in df.groupby(KEYS):
-        found = price_range(g) if g["entity"].nunique() >= MIN_ENTITIES else None
-        if found is None:
-            continue
-        low, median, high = found
+    for name, unit, vat, g, (low, median, high) in priced_groups(items):
         parts.append(g.assign(ref=len(products), ratio=g["price"] / median))
         products.append(
             {
-                "name": names[product],
+                "name": name,
                 "unit": unit,
-                "vat": vat == "True",
-                "low": round(float(low), 2),
-                "median": round(float(median), 2),
-                "high": round(float(high), 2),
+                "vat": vat,
+                "low": round(low, 2),
+                "median": round(median, 2),
+                "high": round(high, 2),
                 "buyers": int(g["entity"].nunique()),
             }
         )
-    empty = df.assign(ref=0, ratio=0.0).iloc[:0]
+    empty = items.assign(ref=0, ratio=0.0).iloc[:0]
     priced = pd.concat(parts) if parts else empty
     priced["price"] = priced["price"].round(2)
     priced = priced.sort_values(["day", "item_id"], ascending=False)

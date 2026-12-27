@@ -228,9 +228,16 @@ def _index_body(topics: list[tuple[str, str]], groups: dict[str, list[dict]], da
 
 
 def _frame(body: str, home: str) -> str:
-    tabs = [("check", "Моя ціна"), ("buyers", "Мій заклад"), ("records", "Вищі ціни"), ("about", "Про сайт")]
+    tabs = [
+        ("check", "Моя ціна"),
+        ("buyers", "Мій заклад"),
+        ("records", "Вищі ціни"),
+        ("analysis", "Аналіз"),
+        ("about", "Про сайт"),
+    ]
     nav = "".join(
-        f'<a class="flex min-h-12 items-center text-[0.9375rem] font-medium whitespace-nowrap '
+        f'<a class="{"max-sm:hidden " if view == "analysis" else ""}flex min-h-12 items-center '
+        "text-[0.9375rem] font-medium whitespace-nowrap "
         f'text-muted-foreground hover:text-foreground" href="{home}#{view}">{title}</a>'
         for view, title in tabs
     )

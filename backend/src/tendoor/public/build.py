@@ -8,6 +8,7 @@ import pandas as pd
 
 from tendoor.ml.pipeline import DetectionParams, run_detection
 from tendoor.public.buyers import buyer_list
+from tendoor.public.charts import chart_data
 from tendoor.public.comparable import (
     MIN_RATIO,
     UNITS,
@@ -200,6 +201,7 @@ def build(
         "anomalies": out,
         "typical": typical_prices(items),
         "buyers": buyer_list(items, df),  # окремий файл: див. `buyers.finish`
+        "charts": chart_data(items, df),  # теж окремий: див. `charts.finish`
     }
     return data, evidence
 

@@ -1,9 +1,10 @@
-import { ArrowLeft, Link2 } from 'lucide-react'
+import { ArrowLeft, ChartScatter, Link2 } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { money, unitShort } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import CopyButton from './CopyButton'
+import { analysisHash, keyOf } from './analysis'
+import CopyButton, { actionClass } from './CopyButton'
 import { checkPrice, mainPrice, parseNumber, priceNote, productHash, type Pack, type Product, type SiteData } from './data'
 import PriceChart from './PriceChart'
 
@@ -92,6 +93,9 @@ export default function PriceCheck({ product, period, initial }: { product: Prod
         <CopyButton text={() => url} icon={<Link2 className="size-4" />}>
           Скопіювати посилання
         </CopyButton>
+        <a href={analysisHash({ product: keyOf({ name: product.name, unit: v.unit, vat: v.vat }) })} className={actionClass}>
+          <ChartScatter className="size-4" /> Усі закупівлі на графіку
+        </a>
       </div>
       {v.trend && (
         <p className="mt-2 tabular">

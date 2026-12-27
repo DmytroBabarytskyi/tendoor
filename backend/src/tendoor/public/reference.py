@@ -66,6 +66,16 @@ def comparable_groups(items: pd.DataFrame) -> pd.DataFrame:
     return df[df["description"].map(is_specific).astype(bool)]
 
 
+def priced_groups(items: pd.DataFrame):
+    """(назва, одиниця, чи з ПДВ, позиції, (низ, медіана, верх)) для товарів зі стійкою звичайною ціною."""
+    df = comparable_groups(items)
+    names = {p: product_name(p, g) for p, g in df.groupby("product")[["description", "entity"]]}
+    for (product, unit, vat), g in df.groupby(["product", "unit", "vat_included"]):
+        found = price_range(g) if g["entity"].nunique() >= MIN_ENTITIES else None
+        if found is not None:
+            yield names[product], unit, vat == "True", g, tuple(float(p) for p in found)
+
+
 def _trend(group: pd.DataFrame, last: str) -> list[float] | None:
     """Медіани за попередні й останні `TREND_DAYS` діб; None — в одному з періодів замало замовників."""
     middle = (pd.Timestamp(last) - pd.Timedelta(days=TREND_DAYS)).date().isoformat()

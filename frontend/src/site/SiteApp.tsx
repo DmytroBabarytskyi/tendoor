@@ -1,5 +1,5 @@
 import { ArrowRight, Download, Heart, Link2, Moon, Search, Sun } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Logo from '@/components/Logo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,6 +15,9 @@ import FullVersion from './FullVersion'
 import { LoadFailed } from './LoadFailed'
 import { announceScreen, enterScreen } from './screen'
 import TypicalPrices, { CheckIntro } from './TypicalPrices'
+
+// графіки важать більше за решту сайту: завантажуємо їх лише для цього екрана
+const Analysis = lazy(() => import('./AnalysisScreen'))
 
 const PAGE = 25
 const selectClass =
@@ -37,7 +40,7 @@ export default function SiteApp() {
   const [failed, setFailed] = useState(false)
   const visit = useSyncExternalStore(onVisit, getVisits)
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- адресу перечитуємо після кожного переходу
-  const { view, id, product, buyer, filters } = useMemo(() => route(location.hash), [visit])
+  const { view, id, product, buyer, filters, query } = useMemo(() => route(location.hash), [visit])
 
   useEffect(() => {
     // no-cache: браузер щоразу звіряє версію, тож нові дані видно одразу після оновлення
@@ -89,6 +92,17 @@ export default function SiteApp() {
             <BuyerPrices anomalies={data.anomalies} days={data.days} selected={buyer} />
           </div>
         )}
+        {data && view === 'analysis' && (
+          <>
+            <h1 className="text-3xl leading-tight font-semibold text-balance sm:text-4xl">Аналіз цін</h1>
+            <p className="mt-2 max-w-2xl text-muted-foreground sm:text-lg">
+              Кожна точка – закупівля. Оберіть продукт, область і період та подивіться, які ціни вибиваються.
+            </p>
+            <Suspense fallback={<p className="py-6 text-muted-foreground">Завантаження…</p>}>
+              <Analysis key={visit} data={data} query={query ?? ''} />
+            </Suspense>
+          </>
+        )}
         {/* key: кожен перехід читає фільтри з адреси заново */}
         {data && view === 'records' && !id && <Records key={visit} data={data} initial={filters ?? NO_FILTERS} />}
         {data && view === 'records' && id && <LinkedRecord data={data} id={id} />}
@@ -102,8 +116,8 @@ const TABS: { view: View; title: string }[] = [
   { view: 'check', title: 'Моя ціна' },
   { view: 'buyers', title: 'Мій заклад' },
   { view: 'records', title: 'Вищі ціни' },
+  { view: 'analysis', title: 'Аналіз' },
   { view: 'about', title: 'Про сайт' },
-  { view: 'full', title: 'Повна версія' },
 ]
 
 function Header({ view }: { view: View }) {
@@ -125,7 +139,7 @@ function Header({ view }: { view: View }) {
             aria-current={t.view === view ? 'page' : undefined}
             className={cn(
               // на телефоні п’ять вкладок не вміщаються; посилання є й унизу сторінки
-              t.view === 'full' && 'max-sm:hidden',
+              t.view === 'analysis' && 'max-sm:hidden',
               'flex min-h-12 items-center border-b-2 text-[0.9375rem] font-medium whitespace-nowrap',
               t.view === view ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
             )}
@@ -418,6 +432,9 @@ function Footer() {
           <p className="flex flex-wrap gap-x-6">
             <a href="./tsiny/" className={cn(link, 'inline-flex min-h-11 items-center')}>
               Ціни на всі продукти
+            </a>
+            <a href="#analysis" className={cn(link, 'inline-flex min-h-11 items-center')}>
+              Аналіз цін
             </a>
             <a href="#fix" className={cn(link, 'inline-flex min-h-11 items-center')}>
               Повідомити про неточність

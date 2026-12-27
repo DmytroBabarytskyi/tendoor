@@ -12,8 +12,8 @@ from openpyxl import load_workbook
 from tendoor.infra.prozorro import ProzorroClient
 from tendoor.ml.calibration import FEATURES
 from tendoor.public import build as build_mod
+from tendoor.public import charts, insight
 from tendoor.public import collect as collect_mod
-from tendoor.public import insight
 from tendoor.public.buyers import finish
 from tendoor.public.collect import collect, tender_rows
 from tendoor.public.comparable import is_average, is_specific, keywords, likely_variant, per_pack_ratio
@@ -897,3 +897,36 @@ def test_page_of_different_goods_names_no_common_price(tmp_path):
     assert "Звичайні ціни: Родзинки – 230 грн/кг; Курага – 294,66 грн/кг." in page
     assert "Звичайна ціна – <strong" not in page
     assert "230–294,66" in files["tsiny/index.html"]
+
+
+def test_charts_name_only_checked_records():
+    n = 12
+    items = pd.DataFrame(
+        {
+            "item_id": [f"i{i}" for i in range(n)],
+            "tender_id": [f"t{i}" for i in range(n)],
+            "entity": [f"Ліцей {i}" for i in range(n)],
+            "region": ["Одеська область"] * (n - 1) + [""],
+            "description": ["Масло вершкове"] * n,
+            "words": [frozenset({"масло", "вершкове"})] * n,
+            "unit": ["KGM"] * n,
+            "vat_included": ["False"] * n,
+            "cpv_code": ["15530000-2"] * n,
+            "day": ["2026-12-01"] * (n - 1) + ["2026-12-03"],
+            "price": [400.0] * (n - 3) + [900.0, 950.0, 1000.0],
+            "qty": [12.345] * (n - 1) + [np.nan],
+            "is_anomaly": [True] + [False] * (n - 4) + [True] * 3,
+        }
+    )
+    data = charts.chart_data(items, items)
+    assert data["overview"]["days"] == [n - 1, 0, 1]
+    assert data["overview"]["regions"] == [["Одеська область", n - 1]]
+    done = charts.finish(data, [{"id": "i10"}], rejected={"i9"})
+    (product,) = done["products"]
+    assert (product["name"], product["category"], product["median"]) == ("Масло вершкове", "155", 400)
+    rows = product["points"]
+    assert len(rows) == n - 1  # запис, що не пройшов звірки, на графік не потрапляє
+    assert rows[0] == [0, 400.0, 12.3, 0, 0]  # звичайна ціна, хоч модель її й позначила
+    assert rows[-2] == [0, 950.0, 12.3, 0, 1, "i10"]
+    assert rows[-1] == [2, 1000.0, None, -1, 1]
+    assert "Ліцей" not in json.dumps(done, ensure_ascii=False)

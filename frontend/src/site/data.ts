@@ -289,8 +289,8 @@ export function times(ratio: number): string {
   return `у ${n.toLocaleString('uk-UA')} ${word}`
 }
 
-export type View = 'check' | 'buyers' | 'records' | 'about' | 'full'
-export type Route = { view: View; id?: string; product?: string; buyer?: string; filters?: Filters }
+export type View = 'check' | 'buyers' | 'records' | 'analysis' | 'about' | 'full'
+export type Route = { view: View; id?: string; product?: string; buyer?: string; filters?: Filters; query?: string }
 
 /** Адреса добірки: у ній лише те, що відрізняється від початкового вигляду. */
 export function recordsHash(f: Filters): string {
@@ -320,6 +320,7 @@ export const productHash = (name: string) => `#p=${encodeURIComponent(name)}`
 /** Який екран відкрити за адресою; невідома адреса – це посилання на запис. */
 export function route(hash: string): Route {
   if (hash.startsWith('#records?')) return { view: 'records', filters: readFilters(hash.slice(9)) }
+  if (/^#analysis(\?|$)/.test(hash)) return { view: 'analysis', query: hash.slice(10) }
   let id: string
   try {
     id = decodeURIComponent(hash.replace(/^#/, '').replace(/%(?![0-9a-f]{2})/gi, '%25')) // «2,5%» могли вписати вручну
