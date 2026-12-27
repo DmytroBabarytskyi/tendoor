@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NO_FILTERS, binOf, checkPrice, citation, explanations, findProducts, priceNote, recordsHash, isSiteData, parseNumber, place, route, select, shareBelow, splitPack, staleDays, times, type Anomaly, type Chart, type ProductPrice, plural } from './data'
+import { NO_FILTERS, binOf, checkPrice, citation, explanations, findProducts, priceNote, productHash, recordsHash, isSiteData, parseNumber, place, route, select, shareBelow, splitPack, staleDays, times, type Anomaly, type Chart, type ProductPrice, plural } from './data'
 
 const item = (over: Partial<Anomaly>): Anomaly => ({
   id: '1', code: 'UA-1', description: 'М’ясо яловиче', entity: 'Ліцей №1', region: 'Київська область', date: '2026-12-10',
@@ -135,10 +135,12 @@ it('фільтри переживають посилання', () => {
 })
 
 it('називає ймовірне пояснення різниці', () => {
-  expect(explanations(item({ ratio: 2 }))).toEqual([])
+  expect(explanations(item({ price: 200, ratio: 2 }))).toEqual([])
+  expect(explanations(item({ price: 240, ratio: 2.4 }))).toHaveLength(1) // удвічі дорожче за верхню звичайну ціну
+  expect(explanations(item({ price: 200, ratio: 2, doubts: ['general'] }))[0]).toContain('кілька товарів')
   expect(explanations(item({ ratio: 3 }))).toHaveLength(1)
   expect(explanations(item({ ratio: 3, doubts: ['pack'] }))).toHaveLength(1)
-  const pasta = item({ ratio: 2, doubts: ['average'], variant: { name: 'з твердих сортів пшениці', low: 55, high: 134 } })
+  const pasta = item({ price: 200, ratio: 2, doubts: ['average'], variant: { name: 'з твердих сортів пшениці', low: 55, high: 134 } })
   expect(explanations(pasta)).toHaveLength(2)
   expect(explanations(pasta)[0]).toContain('від 55 до 134 грн/кг')
 })
@@ -155,4 +157,22 @@ it('довідка й цитата містять джерело, період �
 
 it('узгоджує слово з числом', () => {
   expect([1, 2, 5, 11, 12, 21, 104].map((n) => plural(n, 'ціну', 'ціни', 'цін'))).toEqual(['ціну', 'ціни', 'цін', 'цін', 'цін', 'ціну', 'ціни'])
+})
+
+it('посилання на продукт веде до тієї самої одиниці й ПДВ', () => {
+  const at = productHash('Сир & масло 2,5%', { unit: 'KGM', vat: true })
+  expect(route(at)).toEqual({ view: 'check', product: 'Сир & масло 2,5%', variant: 'KGM-1' })
+  expect(route(productHash('Сир & масло 2,5%'))).toEqual({ view: 'check', product: 'Сир & масло 2,5%' })
+})
+
+it('довідка каже, де власна ціна серед інших', () => {
+  const v: ProductPrice = {
+    unit: 'KGM', vat: true, low: 12, median: 20, high: 28, buyers: 21, trend: null,
+    chart: { from: 10, to: 30, counts: [], outside: 0 }, shares: Array.from({ length: 21 }, (_, i) => 10 + i),
+  }
+  const note = (paid: number) => priceNote({ name: 'Сир', prices: [v] }, v, { from: '2026-10-27', to: '2026-12-25' }, 'url', paid).split('\n')[2]
+  expect(note(20)).toBe('Наша ціна: 20 грн/кг з ПДВ. Це в межах, у яких платить більшість замовників. Менше платять приблизно 50 зі 100 замовників.')
+  expect(note(29)).toMatch(/вище за ціни, які платить більшість.*Причина/)
+  expect(note(11)).toMatch(/нижче за ціни/)
+  expect(note(99)).toBe('Наша ціна: 99 грн/кг з ПДВ.')
 })

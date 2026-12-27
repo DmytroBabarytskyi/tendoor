@@ -28,7 +28,7 @@ TOPICS = [
         ("yohurt", "Йогурт", r"^йогурт"),
         ("syr-kyslomolochnyi", "Сир кисломолочний", r"кисломолочн|^творог"),
         ("syr-tverdyi", "Сир твердий", r"^сир тверд"),
-        ("kuriache-file", "Куряче філе та інше м’ясо курки", r"куряч|курк|куряти"),
+        ("kuriache-file", "Куряче філе та інше м’ясо курки", r"куряч|курк(?!ум)|куряти"),
         ("svynyna", "Свинина й сало", r"свин|^сало"),
         ("khek", "Риба хек", r"\bхек"),
         ("oseledets", "Оселедець", r"оселед"),
@@ -72,7 +72,7 @@ OTHER = "Інші продукти"
 MIXED = {"svynyna", "bulhur", "perlovka", "chai", "sukhofrukty", "pechyvo", "tsukerky", "spetsii"}
 
 MAIN = "mx-auto w-full max-w-2xl flex-1 py-6 sm:py-10"
-LINK = "text-primary underline-offset-4 hover:underline"
+LINK = "text-primary underline underline-offset-4"
 H1 = "text-3xl leading-tight font-semibold text-balance sm:text-4xl"
 ROW = "flex min-h-14 items-center gap-3 px-4 py-2.5 hover:bg-accent/40"
 
@@ -143,6 +143,8 @@ def _about(data: dict) -> str:
         f"та інших замовників у Prozorro з {_day(data['from'])} до {_day(data['to'])}. "
         "Звичайна ціна – медіана: половина замовників платить менше, половина більше. "
         "Це орієнтир, а не офіційна ціна: якість, обсяг і доставка можуть відрізнятися. "
+        "Ціна без ПДВ зазвичай означає, що постачальник не є платником ПДВ: "
+        "це повна ціна, 20 % додавати не треба. "
         f'<a class="{LINK}" href="../#about">Як ми рахуємо</a></p>'
     )
 
@@ -165,7 +167,11 @@ def _lead(slug: str, name: str, products: list[dict]) -> str:
     )
     if v["trend"]:
         before, now = v["trend"]
-        text += f" Попередні 30 днів: {money(before)} грн, останні 30 днів: {money(now)} грн."
+        text += (
+            '</p><p class="mt-1 text-sm text-muted-foreground tabular">'
+            f"Попередні 30 днів: {money(before)} грн, "
+            f"останні 30 днів: {money(now)} грн."
+        )
     return text
 
 
@@ -190,11 +196,13 @@ def _topic_body(slug: str, name: str, products: list[dict], data: dict, others: 
     mixed = slug in MIXED and len(products) > 1
     href = "../#check" if mixed else _check(products[0])
     return (
-        f'<a class="{LINK} inline-flex min-h-11 items-center font-medium" href="./">Усі продукти</a>'
-        f'<h1 class="{H1}">{escape(name)}: скільки платять школи й садочки</h1>'
+        f'<a class="{LINK} inline-flex min-h-11 items-center font-medium" href="./">Ціни на всі продукти</a>'
+        f'<h1 class="{H1}">{escape(name)}: скільки платять у публічних закупівлях</h1>'
         f'<p class="mt-4 tabular sm:text-lg">{_lead(slug, name, products)}</p>'
         f'<p class="mt-5"><a class="{button}" href="{escape(href)}">Порівняти свою ціну</a></p>'
         '<h2 class="mt-8 text-lg font-semibold">Ціни за різновидами</h2>'
+        '<p class="mt-1.5 text-sm text-muted-foreground">Назви – як у договорах. '
+        "Виберіть найближчу до вашої: що більше замовників, то надійніше порівняння.</p>"
         f"{_list([_product_row(p) for p in products])}{_about(data)}"
         '<h2 class="mt-8 text-lg font-semibold">Ціни на інші продукти</h2>'
         f'<p class="mt-1.5 flex flex-wrap gap-x-5">{others}</p>'
@@ -241,10 +249,20 @@ def _frame(body: str, home: str) -> str:
         f'text-muted-foreground hover:text-foreground" href="{home}#{view}">{title}</a>'
         for view, title in tabs
     )
+    links = "".join(
+        f'<a class="{LINK} inline-flex min-h-11 items-center" href="{home}{href}">{title}</a>'
+        for href, title in [
+            (f"{DIR}/", "Ціни на всі продукти"),
+            ("#analysis", "Аналіз цін"),
+            ("#fix", "Повідомити про неточність"),
+            ("#full", "Повна версія"),
+        ]
+    )
     return (
         '<div class="mx-auto flex min-h-dvh max-w-5xl flex-col px-4 sm:px-6">'
         '<header class="flex flex-wrap items-center justify-between gap-x-6 border-b pt-3 print:hidden">'
-        f'<a class="flex items-center gap-2.5 pb-3" href="{home}" aria-label="Tendoor, на початок">'
+        f'<a class="flex min-h-11 items-center gap-2.5 pb-3 max-sm:mb-3 max-sm:pb-0" '
+        f'href="{home}" aria-label="Tendoor, на початок">'
         f'<img class="size-8" src="{home}favicon.svg" alt="" width="32" height="32">'
         '<span class="font-serif text-xl font-semibold tracking-tight">Tendoor</span></a>'
         '<nav aria-label="Розділи" '
@@ -252,8 +270,7 @@ def _frame(body: str, home: str) -> str:
         f'{nav}</nav></header><main class="{MAIN}">{body}</main>'
         '<footer class="border-t py-8 text-sm text-muted-foreground print:hidden">'
         "<p>Незалежний некомерційний проєкт. Не пов’язаний із Prozorro чи державними органами.</p>"
-        f'<a class="{LINK} inline-flex min-h-11 items-center" href="{home}#fix">Повідомити про неточність</a>'
-        "</footer></div>"
+        f'<p class="flex flex-wrap gap-x-6">{links}</p></footer></div>'
     )
 
 
@@ -273,6 +290,7 @@ def _page(template: str, title: str, description: str, body: str, *, url: str = 
     title, description = escape(title), escape(description)
     html = _sub(r"<title>.*?</title>", f"<title>{title}</title>", template)
     html = _sub(r'<script type="module".*?</script>\s*', "", html)
+    html = _sub(r"<script>(?:(?!</script>).)*window\.early.*?</script>\s*", "", html)
     html = _sub(r"<body>.*</body>", f"<body>{_frame(body, home)}</body>", html)
     for attr, value in [
         ('name="description"', description),
@@ -309,7 +327,7 @@ def write_pages(data: dict, site: Path) -> int:
         urls.append(f"{base}{DIR}/{slug}.html")
         html = _page(
             template,
-            f"{name}: ціна за {unit} для шкіл і садочків – Tendoor",
+            f"{name}: ціна за {unit} у публічних закупівлях – Tendoor",
             _summary(slug, name, groups[slug], data["to"]),
             _topic_body(slug, name, groups[slug], data, others),
             url=urls[-1],

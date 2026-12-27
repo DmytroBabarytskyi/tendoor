@@ -149,7 +149,7 @@ function Actions({ a }: { a: Anomaly }) {
           Відкрити в Prozorro <ExternalLink />
         </a>
       </Button>
-      <a href={buyerHash([a.entity, a.region, 0, 0, []])} className={actionClass}>
+      <a href={buyerHash(a.entity, a.region)} className={actionClass}>
         <Building2 className="size-4" /> Усі ціни закладу
       </a>
       <CopyButton text={() => url} icon={<Link2 className="size-4" />}>

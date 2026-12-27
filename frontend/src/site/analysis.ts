@@ -42,12 +42,14 @@ export function analysisHash(c: Partial<Choice>): string {
   return String(q) ? `#analysis?${q}` : '#analysis'
 }
 
-export function readChoice(query: string): Choice {
+/** regions – області, які є в даних: невідому відкидаємо, інакше список показував би «Уся Україна». */
+export function readChoice(query: string, regions: string[]): Choice {
   const q = new URLSearchParams(query)
+  const region = q.get('region') ?? ''
   return {
     product: q.get('p') ?? '',
     category: q.get('cat') ?? '',
-    region: q.get('region') ?? '',
+    region: regions.includes(region) ? region : '',
     days: [7, 30].find((d) => String(d) === q.get('days')) ?? 0,
     axis: q.get('x') === 'date' ? 'date' : 'volume',
   }
@@ -66,12 +68,22 @@ export function medianOf(prices: number[]): number | undefined {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
 }
 
-export function pickRows(data: ChartData, p: ChartProduct, c: Pick<Choice, 'region' | 'days'>) {
+export function pickRows(data: ChartData, p: ChartProduct, c: Pick<Choice, 'region' | 'days'>, records: Map<string, unknown>) {
   const region = c.region ? data.regions.indexOf(c.region) : null
   const since = c.days ? data.overview.days.length - c.days : 0
   const all = p.points.filter((r) => r[0] >= since && (region === null || r[3] === region))
-  const rows = all.filter((r) => r[1] <= p.median * FAR && r[1] >= p.median / FAR)
+  const rows = all
+    .filter((r) => r[1] <= p.median * FAR && r[1] >= p.median / FAR)
+    // файли могли завантажитися до й після оновлення сайту: звірений запис – лише той, який можна відкрити
+    .map((r): Row => (r[5] && !records.has(r[5]) ? [r[0], r[1], r[2], r[3], r[4]] : r))
   return { rows, far: all.length - rows.length, median: medianOf(all.map((r) => r[1])) }
+}
+
+/** Край осі, на якому видно й звичайні ціни: сама бібліотека зважає лише на точки. */
+export function edge(shown: number, usual: number, side: 'min' | 'max'): number | null {
+  if (side === 'min' ? shown <= usual : shown >= usual) return null
+  const step = 10 ** (Math.floor(Math.log10(usual)) - 1)
+  return side === 'min' ? Math.floor(usual / step) * step : Math.ceil(usual / step) * step
 }
 
 const NAMES = { usual: 'Закупівля', unusual: 'Незвична ціна', checked: 'Звірено з договором' }
@@ -155,7 +167,14 @@ export function scatterOption(rows: Row[], p: ChartProduct, axis: Choice['axis']
       splitLine: { show: false },
       axisLabel: { ...label(byDate ? 1 : 0), hideOverlap: true },
     },
-    yAxis: { type: 'value', scale: true, ...line, axisLabel: label(0) },
+    yAxis: {
+      type: 'value',
+      scale: true,
+      min: (v: { min: number }) => edge(v.min, p.low, 'min'),
+      max: (v: { max: number }) => edge(v.max, p.high, 'max'),
+      ...line,
+      axisLabel: label(0),
+    },
     series: [
       make('usual', shown.filter((r) => !r[4] && !r[5])),
       make('unusual', shown.filter((r) => r[4] && !r[5])),

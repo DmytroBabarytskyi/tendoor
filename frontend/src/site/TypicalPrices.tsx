@@ -20,7 +20,7 @@ export const CheckIntro = () => (
 )
 
 /** Перевірка власної ціни: спершу вибір продукту, потім форма. Замовників тут не названо. */
-export default function TypicalPrices({ products, period, selected }: { products: Product[]; period: Pick<SiteData, 'from' | 'to'>; selected?: string }) {
+export default function TypicalPrices({ products, period, selected, variant }: { products: Product[]; period: Pick<SiteData, 'from' | 'to'>; selected?: string; variant?: string }) {
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(FIRST)
   const { text, pack } = useMemo(() => splitPack(query), [query])
@@ -30,7 +30,7 @@ export default function TypicalPrices({ products, period, selected }: { products
   const most = text && found.length > 2 ? Math.max(...found.map((p) => mainPrice(p).buyers)) : 0
   const product = products.find((p) => p.name === selected)
 
-  if (product) return <PriceCheck key={product.name} product={product} period={period} initial={pack} />
+  if (product) return <PriceCheck key={product.name + variant} product={product} period={period} initial={pack} variant={variant} />
 
   return (
     <>

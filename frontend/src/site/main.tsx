@@ -15,6 +15,17 @@ addEventListener('afterprint', () => {
   for (const d of opened) d.open = false
 })
 
+// вкладку відкрито до оновлення сайту, і частини старого коду вже немає: один раз беремо нову версію
+addEventListener('vite:preloadError', () => {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem('reloaded')) < 60_000) return
+    sessionStorage.setItem('reloaded', String(Date.now()))
+    location.reload()
+  } catch {
+    /* сховище недоступне – лишається кнопка «Спробувати ще раз» */
+  }
+})
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>

@@ -17,13 +17,14 @@ function Problem({ title, children }: { title: string; children?: ReactNode }) {
 export const LoadFailed = () => <Problem title="Не вдалося завантажити дані. Перевірте з’єднання з інтернетом." />
 
 /** Несподіваний запис у даних не повинен лишати порожню сторінку. */
-export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+export class ErrorBoundary extends Component<{ children: ReactNode; fallback?: ReactNode }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() {
     return { failed: true }
   }
   render() {
     if (!this.state.failed) return this.props.children
+    if (this.props.fallback) return this.props.fallback
     return (
       <main className="mx-auto max-w-2xl p-4 sm:p-6">
         <Problem title="Сторінка не відкрилася через помилку.">

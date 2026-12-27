@@ -1,5 +1,5 @@
 import { ArrowRight, Download, Heart, Link2, Moon, Search, Sun } from 'lucide-react'
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Logo from '@/components/Logo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,13 +11,17 @@ import { SITE } from './config'
 import CopyButton, { actionClass } from './CopyButton'
 import { CATEGORIES, NO_FILTERS, explanations, isSiteData, plural, route, recordsHash, select, staleDays, type Filters, type SiteData, type Sort, type View } from './data'
 import BuyerPrices from './BuyerPrices'
-import FullVersion from './FullVersion'
-import { LoadFailed } from './LoadFailed'
+import FullVersion, { ACCURACY } from './FullVersion'
+import { useFile } from './load'
+import { ErrorBoundary, LoadFailed } from './LoadFailed'
 import { announceScreen, enterScreen } from './screen'
 import TypicalPrices, { CheckIntro } from './TypicalPrices'
 
 // графіки важать більше за решту сайту: завантажуємо їх лише для цього екрана
-const Analysis = lazy(() => import('./AnalysisScreen'))
+const loadAnalysis = () => import('./AnalysisScreen')
+const Analysis = lazy(loadAnalysis)
+// за прямим посиланням не чекаємо, доки завантажаться дані
+if (location.hash.startsWith('#analysis')) loadAnalysis().catch(() => {})
 
 const PAGE = 25
 const selectClass =
@@ -25,9 +29,12 @@ const selectClass =
 
 // рахуємо переходи, а не порівнюємо адреси: фільтри змінюють адресу без переходу
 let visits = 0
+const opened = Date.now()
+const OLD = 6 * 3_600_000 // сайт оновлюється двічі на добу: у давно відкритій вкладці беремо нові дані й код
 const getVisits = () => visits
 const onVisit = (changed: () => void) => {
   const listen = () => {
+    if (Date.now() - opened > OLD && navigator.onLine) return location.reload()
     visits++
     changed()
   }
@@ -36,19 +43,10 @@ const onVisit = (changed: () => void) => {
 }
 
 export default function SiteApp() {
-  const [data, setData] = useState<SiteData | null>(null)
-  const [failed, setFailed] = useState(false)
+  const { data, failed } = useFile('./data.json', isSiteData)
   const visit = useSyncExternalStore(onVisit, getVisits)
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- адресу перечитуємо після кожного переходу
-  const { view, id, product, buyer, filters, query } = useMemo(() => route(location.hash), [visit])
-
-  useEffect(() => {
-    // no-cache: браузер щоразу звіряє версію, тож нові дані видно одразу після оновлення
-    fetch('./data.json', { cache: 'no-cache' })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d) => (isSiteData(d) ? setData(d) : Promise.reject(new Error('data.json'))))
-      .catch(() => setFailed(true))
-  }, [])
+  const { view, id, product, variant, buyer, filters, query } = useMemo(() => route(location.hash), [visit])
 
   const ready = Boolean(data) || view === 'about' || view === 'full'
   // до малювання: коротший екран сам зсунув би прокрутку, і місце попереднього загубилося б
@@ -77,7 +75,7 @@ export default function SiteApp() {
         )}
         {data && view === 'check' && (
           <div className="mx-auto max-w-2xl">
-            <TypicalPrices products={data.typical} period={data} selected={product} />
+            <TypicalPrices products={data.typical} period={data} selected={product} variant={variant} />
             {!product && (
               <a href="#buyers" className="mt-8 flex min-h-14 items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 font-medium hover:bg-accent/40">
                 Подивитися ціни своєї школи чи садочка
@@ -98,9 +96,11 @@ export default function SiteApp() {
             <p className="mt-2 max-w-2xl text-muted-foreground sm:text-lg">
               Кожна точка – закупівля. Оберіть продукт, область і період та подивіться, які ціни вибиваються.
             </p>
-            <Suspense fallback={<p className="py-6 text-muted-foreground">Завантаження…</p>}>
-              <Analysis key={visit} data={data} query={query ?? ''} />
-            </Suspense>
+            <ErrorBoundary key={visit} fallback={<LoadFailed />}>
+              <Suspense fallback={<p className="py-6 text-muted-foreground">Завантаження…</p>}>
+                <Analysis data={data} query={query ?? ''} />
+              </Suspense>
+            </ErrorBoundary>
           </>
         )}
         {/* key: кожен перехід читає фільтри з адреси заново */}
@@ -123,6 +123,12 @@ const TABS: { view: View; title: string }[] = [
 function Header({ view }: { view: View }) {
   const { resolved, setTheme } = useTheme()
   const dark = resolved === 'dark'
+  const nav = useRef<HTMLElement>(null)
+  useEffect(() => {
+    // на телефоні вкладки не вміщаються: поточна має бути видна (без зсуву самої сторінки)
+    const tab = nav.current?.querySelector<HTMLElement>('[aria-current]')
+    if (nav.current && tab) nav.current.scrollLeft = tab.offsetLeft - nav.current.offsetLeft - 16
+  }, [view])
   return (
     <header className="print:hidden flex flex-wrap items-center justify-between gap-x-6 border-b pt-3">
       <a href="#check" className="pb-3" aria-label="Tendoor, на початок">
@@ -131,7 +137,7 @@ function Header({ view }: { view: View }) {
       <Button variant="ghost" size="icon" className="mb-3 size-11 sm:order-last" onClick={() => setTheme(dark ? 'light' : 'dark')} aria-label={dark ? 'Світла тема' : 'Темна тема'}>
         {dark ? <Sun /> : <Moon />}
       </Button>
-      <nav aria-label="Розділи" className="-mb-px flex w-full justify-between gap-3 overflow-x-auto sm:ml-auto sm:w-auto sm:gap-7">
+      <nav ref={nav} aria-label="Розділи" className="-mb-px flex w-full justify-between gap-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:ml-auto sm:w-auto sm:gap-7">
         {TABS.map((t) => (
           <a
             key={t.view}
@@ -139,7 +145,7 @@ function Header({ view }: { view: View }) {
             aria-current={t.view === view ? 'page' : undefined}
             className={cn(
               // на телефоні п’ять вкладок не вміщаються; посилання є й унизу сторінки
-              t.view === 'analysis' && 'max-sm:hidden',
+              t.view === 'analysis' && view !== 'analysis' && 'max-sm:hidden',
               'flex min-h-12 items-center border-b-2 text-[0.9375rem] font-medium whitespace-nowrap',
               t.view === view ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
             )}
@@ -211,7 +217,7 @@ function Records({ data, initial }: { data: SiteData; initial: Filters }) {
   const visible = found.slice(0, limit)
   const regions = useMemo(() => {
     const count = new Map(data.regions.map((r) => [r, 0]))
-    for (const a of data.anomalies) if (a.region) count.set(a.region, (count.get(a.region) ?? 0) + 1)
+    for (const a of data.anomalies) if (a.region && !explanations(a).length) count.set(a.region, (count.get(a.region) ?? 0) + 1)
     return [...count].sort((a, b) => a[0].localeCompare(b[0], 'uk'))
   }, [data])
   const categories = useMemo(() => [...new Set(data.anomalies.map((a) => a.category))].sort(), [data])
@@ -221,6 +227,13 @@ function Records({ data, initial }: { data: SiteData; initial: Filters }) {
   const update = (part: Partial<Filters>) => {
     setFilters((f) => ({ ...f, ...part }))
     setLimit(PAGE)
+  }
+  const more = useRef<HTMLDetailsElement>(null)
+  const showExplained = () => {
+    if (!more.current) return
+    more.current.open = true
+    more.current.scrollIntoView()
+    more.current.querySelector('summary')?.focus({ preventScroll: true })
   }
   const toggle = (id: string) => setOpenId(openId === id ? null : id)
 
@@ -240,9 +253,11 @@ function Records({ data, initial }: { data: SiteData; initial: Filters }) {
         </label>
         <select aria-label="Область" value={filters.region} onChange={(e) => update({ region: e.target.value })} className={selectClass}>
           <option value="">Уся Україна</option>
+          {filters.region && !regions.some(([r]) => r === filters.region) && <option>{filters.region}</option>}
           {regions.map(([r, n]) => (
             <option key={r} value={r}>
-              {r} ({n})
+              {r}
+              {n > 0 && ` (${n})`}
             </option>
           ))}
         </select>
@@ -273,8 +288,15 @@ function Records({ data, initial }: { data: SiteData; initial: Filters }) {
 
       <div className="flex flex-wrap items-center justify-between gap-x-6">
         <p className="text-sm text-muted-foreground tabular" role="status">
-          Договорів: {int(found.length)}
-          {explained.length > 0 && `. Ще ${int(explained.length)} з імовірним поясненням – унизу`}
+          {explained.length ? 'Без очевидного пояснення' : 'Договорів'}: {int(found.length)}.
+          {explained.length > 0 && (
+            <>
+              {' '}
+              <button type="button" className={cn(link, 'min-h-11 cursor-pointer')} onClick={showExplained}>
+                З імовірним поясненням: {int(explained.length)}
+              </button>
+            </>
+          )}
         </p>
         <div className="flex flex-wrap gap-x-6 text-sm">
           {filtered && all.length > 0 && (
@@ -316,8 +338,8 @@ function Records({ data, initial }: { data: SiteData; initial: Filters }) {
         </Button>
       )}
       {explained.length > 0 && (
-        <details className="mt-8" open={!found.length || explained.some((a) => a.id === openId) || undefined}>
-          <summary className="flex min-h-11 cursor-pointer items-center text-lg font-semibold">Є імовірне пояснення: {int(explained.length)}</summary>
+        <details ref={more} className="mt-8 scroll-mt-4" open={!found.length || explained.some((a) => a.id === openId) || undefined}>
+          <summary className="min-h-11 cursor-pointer content-center text-lg font-semibold text-primary">Записи з імовірним поясненням ({int(explained.length)})</summary>
           <p className="max-w-3xl text-sm text-muted-foreground">
             Наприклад, макарони могли бути з твердих сортів, хоча замовник цього не вказав, або ціну за упаковку записали як ціну за кілограм. Пояснення – у кожному
             записі.
@@ -333,7 +355,7 @@ function Records({ data, initial }: { data: SiteData; initial: Filters }) {
   )
 }
 
-const link = 'text-primary underline-offset-4 hover:underline'
+const link = 'text-primary underline underline-offset-4'
 
 function Topic({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
   return (
@@ -370,7 +392,7 @@ function About() {
             15) за останні 60 днів. Ціну вказано за договором. Показані записи звіряємо з чинними договорами під час кожного
             оновлення. Фактичну оплату не враховано.
           </p>
-          <p>Не показуємо закупівлі військових, правоохоронців, рятувальників, енергетичних об’єктів і лікарень прифронтових областей.</p>
+          <p>Не показуємо закупівлі військових, правоохоронців, рятувальників, енергетичних об’єктів і лікарень прифронтових територій.</p>
         </Topic>
         <Topic title="Як рахуємо звичайну ціну">
           <p>
@@ -397,6 +419,14 @@ function About() {
           <p>
             Основу методу описано в <External href={SITE.paperUrl}>науковій роботі</External> (англійською), а код є на{' '}
             <External href={SITE.repoUrl}>GitHub</External>.
+          </p>
+        </Topic>
+        <Topic title="Наскільки точно це працює">
+          <p>{ACCURACY}</p>
+          <p>
+            <a className={link} href="#full">
+              Повна версія для аудиторів
+            </a>
           </p>
         </Topic>
         <Topic title="Знайшли неточність?" id="fix">

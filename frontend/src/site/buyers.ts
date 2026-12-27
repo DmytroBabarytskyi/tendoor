@@ -6,13 +6,17 @@ export type BuyerProduct = { name: string; unit: string; vat: boolean; low: numb
 export type BuyerPrice = [product: number, price: number, date: string, code: string, record?: string]
 /** [назва, область, товарів у закупівлях, прихованих цін, ціни, ЄДРПОУ або '', останні товари, якщо цін немає] */
 export type Buyer = [name: string, region: string, total: number, hidden: number, prices: BuyerPrice[], code?: string, goods?: [description: string, code: string][]]
+/** Перелік для пошуку – окремий малий файл: [назва, область, цін для порівняння, ЄДРПОУ або ''] */
+export type Place = [name: string, region: string, prices: number, code: string]
 export type BuyerData = { products: BuyerProduct[]; buyers: Buyer[] }
 
 export const isBuyerData = (d: unknown): d is BuyerData =>
   typeof d === 'object' && d !== null && Array.isArray((d as BuyerData).buyers) && Array.isArray((d as BuyerData).products)
 
+export const isPlaces = (d: unknown): d is { places: Place[] } => typeof d === 'object' && d !== null && Array.isArray((d as { places: Place[] }).places)
+
 /** Номер закладу для посилань, доки не відомий ЄДРПОУ: офіційна назва в адресі займала б до тисячі символів (cyrb53). */
-export function buyerId([name, region]: Buyer): string {
+export function buyerId(name: string, region: string): string {
   let a = 0xdeadbeef
   let b = 0x41c6ce57
   for (const c of `${name}|${region}`) {
@@ -25,34 +29,48 @@ export function buyerId([name, region]: Buyer): string {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36)
 }
 
-export const buyerHash = (b: Buyer) => `#z=${b[5] || buyerId(b)}`
+export const buyerHash = (name: string, region: string, code?: string) => `#z=${code || buyerId(name, region)}`
 /** Заклад за ЄДРПОУ, номером або за назвою з областю (так виглядали перші посилання). */
 export const findBuyer = (buyers: Buyer[], key: string) =>
-  key.includes('|') ? buyers.find(([name, region]) => `${name}|${region}` === key) : (buyers.find((b) => b[5] === key) ?? buyers.find((b) => buyerId(b) === key))
+  key.includes('|') ? buyers.find(([name, region]) => `${name}|${region}` === key) : (buyers.find((b) => b[5] === key) ?? buyers.find((b) => buyerId(b[0], b[1]) === key))
 
-export type Indexed = { buyer: Buyer; text: string }
+export type Indexed = { place: Place; text: string }
 /** Тексти для пошуку готуємо один раз: на кожну літеру запиту це було б повільно. */
-export const indexBuyers = (buyers: Buyer[]): Indexed[] => buyers.map((buyer) => ({ buyer, text: searchText(buyer[0], buyer[1]) }))
+export const indexBuyers = (places: Place[]): Indexed[] => places.map((place) => ({ place, text: searchText(place[0], place[1]) }))
 
 /**
  * Заклади, у назві чи області яких є всі слова запиту; спершу заклади названого міста, далі ті, де більше цін.
  * `elsewhere`: назване місто збіглося лише з назвою області, тож це заклади інших міст.
  */
-export function searchBuyers(index: Indexed[], query: string): { found: Buyer[]; elsewhere: boolean } {
+export function searchBuyers(index: Indexed[], query: string): { found: Place[]; elsewhere: boolean; inTown: boolean } {
   const m = matcher(query)
-  if (!m) return { found: [], elsewhere: false }
-  const hits = index.filter((x) => m.test(x.text)).map(({ buyer, text }) => ({ buyer, town: m.inTown(text) }))
-  hits.sort((a, b) => Number(b.town) - Number(a.town) || b.buyer[4].length - a.buyer[4].length)
+  if (!m) return { found: [], elsewhere: false, inTown: false }
+  const hits = index.filter((x) => m.test(x.text)).map(({ place, text }) => ({ place, town: m.inTown(text) }))
+  hits.sort((a, b) => Number(b.town) - Number(a.town) || b.place[2] - a.place[2])
   return {
-    found: hits.map((h) => h.buyer),
-    elsewhere: hits.length > 0 && !hits[0].town && hits.every((h) => m.namesPlaceIn(h.buyer[1])),
+    found: hits.map((h) => h.place),
+    inTown: hits.some((h) => h.town),
+    elsewhere: hits.length > 0 && !hits[0].town && hits.every((h) => m.namesPlaceIn(h.place[1])),
   }
 }
 
-/** Запит про відділ освіти того самого міста: продукти для шкіл часто купує він. */
-export function officeQuery(query: string): string {
-  const place = placeWords(query)
-  return place ? `відділ освіти ${place}` : ''
+const capital = (s: string) => s.replace(/(^|[\s-])\p{L}/gu, (c) => c.toLocaleUpperCase('uk'))
+
+/**
+ * Що шукати, коли закладу немає: відділ освіти того самого міста (продукти для шкіл часто купує він) і всі заклади міста.
+ * «садок Сонечко Канів»: яке зі слів – місто, показують самі дані.
+ */
+export function suggest(index: Indexed[], query: string): { office: string; town: string } {
+  const all = placeWords(query)
+  const places = [...new Set([all, ...all.split(' ').reverse()])].filter((w) => w.length > 2)
+  const asked = query.trim().toLocaleLowerCase('uk')
+  const pick = (make: (place: string) => string) => {
+    const tried = places.filter((p) => make(p).toLocaleLowerCase('uk') !== asked).map((p) => ({ p, ...searchBuyers(index, make(p)) }))
+    // спершу – де це справді місто чи громада, інакше – перше, за чим щось знайшлося
+    const best = tried.find((t) => t.inTown) ?? tried.find((t) => t.found.length && !t.elsewhere)
+    return best ? make(capital(best.p)) : ''
+  }
+  return { office: pick((p) => `відділ освіти ${p}`), town: pick((p) => p) }
 }
 
 export type Level = 'above' | 'usual' | 'below'

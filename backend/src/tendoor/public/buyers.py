@@ -100,3 +100,10 @@ def finish(data: dict, anomalies: list[dict], rejected: set[str] = frozenset()) 
         goods = [] if rows else [b["goods"]]  # без цін картка показує хоча б, що заклад купував
         buyers.append([b["name"], b["region"], b["total"], len(unique) - len(kept), rows, b["code"], *goods])
     return {"products": data["products"], "buyers": buyers}
+
+
+def places(data: dict) -> dict:
+    """Лише те, що потрібно для пошуку: файл у кілька разів менший, тож пошук відкривається швидше."""
+    return {
+        "places": [[name, region, len(rows), code] for name, region, _, _, rows, code, *_ in data["buyers"]]
+    }

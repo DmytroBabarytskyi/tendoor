@@ -38,6 +38,7 @@ MAX_FAILED_DAYS = 3  # стільки невдалих діб за запуск 
 BATCH = 200
 # найтихіша неділя дає близько 500 завершених закупівель; менше — API віддав порожню чи неповну стрічку
 MIN_TENDERS = 50
+QUIET_AFTER = 3  # діб: після них замалу добу вважаємо тихою, а не недоступною
 MIN_FOOD_TENDERS = 30  # стільки закупівель продуктів без жодної позиції — змінився формат даних
 
 # код одиниці → (базова одиниця, множник); решта одиниць — самі собі базові (як у довіднику unit БД)
@@ -55,15 +56,23 @@ class DayFailedError(RuntimeError):
     """Забагато помилок завантаження: добу не зараховано, її повторить наступний запуск."""
 
 
-def _adds_up(nt: NormalizedTender, contract: ContractRec) -> bool:
-    """Чи сходяться ціни позицій із сумою договору (з ПДВ або без): інакше замовник помилився у введенні."""
+def _vat(nt: NormalizedTender, contract: ContractRec) -> bool | None:
+    """Чи ціни позицій з ПДВ; None – вони не сходяться із сумою договору: замовник помилився у введенні.
+
+    Позначка ПДВ біля ціни позиції в Prozorro завжди «без ПДВ», тож у договорі з ПДВ вирішує сума:
+    дорівнює договору – ціни з ПДВ, менша в 1,2 раза – без нього.
+    """
     items = [it for it in nt.items if it.prozorro_contract_id == contract.prozorro_contract_id]
     if not contract.amount or any(it.unit_price is None or it.quantity is None for it in items):
-        return False
-    if any(it.vat_included != contract.vat_included for it in items):
-        return False  # ціна позначена без ПДВ, а договір — з ПДВ (або навпаки)
+        return None
     share = float(sum(it.unit_price * it.quantity for it in items) / contract.amount)
-    return any(abs(share / expected - 1) <= 0.01 for expected in (1, 1 / 1.2))
+    whole, net = (abs(share / expected - 1) <= 0.01 for expected in (1, 1 / 1.2))
+    marked = {it.vat_included for it in items}
+    if marked == {contract.vat_included}:
+        return contract.vat_included if whole or net else None
+    if marked == {False} and contract.vat_included:
+        return whole if whole or net else None
+    return None
 
 
 def tender_rows(doc: dict, day: date, prefixes: list[str]) -> list[dict]:
@@ -74,20 +83,19 @@ def tender_rows(doc: dict, day: date, prefixes: list[str]) -> list[dict]:
         return []
     if nt.currency != "UAH" or (day - published).days > MAX_AGE_DAYS:
         return []
-    active = {c.prozorro_contract_id for c in nt.contracts if c.status == "active" and _adds_up(nt, c)}
+    active = {c.prozorro_contract_id: _vat(nt, c) for c in nt.contracts if c.status == "active"}
     # лише код юридичної особи (8 цифр): десятизначний — це податковий номер людини
     edrpou = nt.entity.edrpou if re.fullmatch(r"(?!0{8})\d{8}", nt.entity.edrpou) else ""
     rows = []
     for it in nt.items:
         if (
-            it.prozorro_contract_id not in active
+            active.get(it.prozorro_contract_id) is None  # ціни з ПДВ і без нього не можна порівнювати
             or it.price_source not in ("contract", "unit_value")
             or not it.unit_price
             or not it.quantity
             or it.unit_price <= 0
             or it.quantity <= 0
             or not it.unit_code
-            or it.vat_included is None  # ціни з ПДВ і без нього не можна порівнювати
             or len(it.description) > MAX_DESCRIPTION
             or is_military("", description=it.description)
             or has_personal_data(it.description)
@@ -110,7 +118,7 @@ def tender_rows(doc: dict, day: date, prefixes: list[str]) -> list[dict]:
                 "unit_price_base": float(it.unit_price) / factor,
                 "quantity_base": float(it.quantity) * factor,
                 "price_source": it.price_source,
-                "vat_included": str(it.vat_included),
+                "vat_included": str(active[it.prozorro_contract_id]),
                 # однаковий формат для всіх рядків: без мікросекунд pandas не розбере стовпець
                 "date_published": nt.date_published.isoformat(timespec="microseconds"),
                 "day": day.isoformat(),
@@ -119,12 +127,14 @@ def tender_rows(doc: dict, day: date, prefixes: list[str]) -> list[dict]:
     return rows
 
 
-async def collect_day(client: ProzorroClient, day: date, prefixes: list[str]) -> tuple[list[dict], set, dict]:
+async def collect_day(
+    client: ProzorroClient, day: date, prefixes: list[str], min_tenders: int
+) -> tuple[list[dict], set, dict]:
     start, until = SyncService.period(day, day)
     ids: dict[str, None] = {}
     async for page in client.feed(start, until, limit=1000, opt_fields="status"):
         ids |= dict.fromkeys(e.id for e in page.entries if e.status == "complete")
-    if len(ids) < MIN_TENDERS:
+    if len(ids) < min_tenders:
         raise DayFailedError(f"у стрічці лише {len(ids)} завершених закупівель")
     todo, rows, errors, food = list(ids), [], 0, 0
     for i in range(0, len(todo), BATCH):
@@ -173,7 +183,9 @@ async def collect(
         if done and (t0 - started + longest * 1.2) / 60 > budget_min:
             break
         try:
-            rows, tender_ids, summary = await collect_day(client, day, prefixes)
+            # мало закупівель і за кілька діб потому – отже, день справді тихий (наприклад, 1 січня)
+            least = MIN_TENDERS if (today - day).days <= QUIET_AFTER else 1
+            rows, tender_ids, summary = await collect_day(client, day, prefixes, least)
         except (DayFailedError, httpx.HTTPError) as exc:
             log.error("%s: добу не зібрано, спробуємо наступного запуску: %r", day, exc)
             failed += 1

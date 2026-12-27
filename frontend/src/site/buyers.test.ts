@@ -1,15 +1,15 @@
 import { expect, it } from 'vitest'
-import { buyerHash, buyerLines, findBuyer, indexBuyers, levelOf, officeQuery, searchBuyers, type Buyer } from './buyers'
+import { buyerHash, buyerLines, findBuyer, indexBuyers, levelOf, searchBuyers, suggest, type Buyer, type Place } from './buyers'
 import { route, type Anomaly } from './data'
 
-const buyer = (name: string, region = 'Полтавська область', prices = 1): Buyer => [name, region, 5, 0, Array.from({ length: prices }, (_, i) => [0, i + 1, '2026-12-01', 'UA-1'])]
+const buyer = (name: string, region = 'Полтавська область', prices = 1): Place => [name, region, prices, '']
 const buyers = [
   buyer('КЗ "ЛІЦЕЙ №5" ПОЛТАВСЬКОЇ МІСЬКОЇ РАДИ'),
   buyer('Ліцей №25 Полтавської міської ради', undefined, 3),
   buyer('Заклад дошкільної освіти «Сонечко»', 'Львівська область', 0),
   buyer('Відділ освіти Лубенської міської ради', undefined, 2),
 ]
-const find = (all: Buyer[], q: string) => searchBuyers(indexBuyers(all), q)
+const find = (all: Place[], q: string) => searchBuyers(indexBuyers(all), q)
 const names = (q: string) => find(buyers, q).found.map((b) => buyers.indexOf(b))
 
 it('шукає заклад так, як його називають люди', () => {
@@ -41,20 +41,22 @@ it('не плутає школу з дошкільним закладом', () =
   expect(find([buyer('Заклад дошкільної освіти №5')], 'школа 5').found).toEqual([])
 })
 
+const cards = buyers.map(([name, region]): Buyer => [name, region, 5, 0, []])
+
 it('посилання на заклад відкриває саме його', () => {
-  const key = route(buyerHash(buyers[0])).buyer
-  expect(findBuyer(buyers, key!)).toBe(buyers[0])
-  expect(buyerHash(buyers[0]).length).toBeLessThan(16)
+  const key = route(buyerHash(cards[0][0], cards[0][1])).buyer
+  expect(findBuyer(cards, key!)).toBe(cards[0])
+  expect(buyerHash(cards[0][0], cards[0][1]).length).toBeLessThan(16)
   // посилання перших днів: назва й область
-  expect(findBuyer(buyers, `${buyers[1][0]}|${buyers[1][1]}`)).toBe(buyers[1])
+  expect(findBuyer(cards, `${cards[1][0]}|${cards[1][1]}`)).toBe(cards[1])
 })
 
 it('посилання за ЄДРПОУ переживає зміну назви, а старе посилання діє далі', () => {
-  const before = buyers[0]
+  const before = cards[0]
   const now: Buyer = [before[0], before[1], before[2], before[3], before[4], '12345678']
-  expect(buyerHash(now)).toBe('#z=12345678')
-  expect(findBuyer([buyers[1], now], '12345678')).toBe(now)
-  expect(findBuyer([buyers[1], now], route(buyerHash(before)).buyer!)).toBe(now)
+  expect(buyerHash(now[0], now[1], now[5])).toBe('#z=12345678')
+  expect(findBuyer([cards[1], now], '12345678')).toBe(now)
+  expect(findBuyer([cards[1], now], route(buyerHash(before[0], before[1])).buyer!)).toBe(now)
 })
 
 it('порівнює ціну з межами', () => {
@@ -85,9 +87,18 @@ it('розуміє звичайні фрази', () => {
 })
 
 it('пропонує відділ освіти того самого міста', () => {
-  expect(officeQuery('школа 5 м. Полтава')).toBe('відділ освіти полтава')
-  expect(officeQuery('садок у Кривому Розі')).toBe('відділ освіти кривому розі')
-  for (const q of ['школа 5', 'ліцей №7', 'відділ освіти']) expect(officeQuery(q)).toBe('')
+  const index = indexBuyers([
+    buyer('Відділ освіти Канівської міської ради'),
+    buyer('Ліцей №1 Канівської міської ради'),
+    buyer('Управління освіти Криворізької міської ради'),
+    buyer('Садок «Сонечко» Львівської міської ради'),
+  ])
+  const canev = { office: 'відділ освіти Канів', town: 'Канів' }
+  for (const q of ['дитячий садок Сонечко Канів', 'Канів садочок Сонечко', 'школа 5 м. Канів']) expect([q, suggest(index, q)]).toEqual([q, canev])
+  expect(suggest(index, 'садок у Кривому Розі')).toEqual({ office: 'відділ освіти Кривому Розі', town: 'Кривому Розі' })
+  // те, що вже шукали, не пропонуємо
+  expect(suggest(index, 'Канів').town).toBe('')
+  for (const q of ['школа 5', 'ліцей №7', 'відділ освіти']) expect(suggest(index, q)).toEqual({ office: '', town: '' })
 })
 
 it('попереджає, що знайдено заклади іншого міста', () => {

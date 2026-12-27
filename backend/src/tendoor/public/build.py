@@ -13,6 +13,7 @@ from tendoor.public.comparable import (
     MIN_RATIO,
     UNITS,
     find_peers,
+    find_same,
     is_average,
     is_specific,
     keywords,
@@ -24,6 +25,7 @@ from tendoor.public.insight import buyer_prices, factors, histogram
 from tendoor.public.moderation import Moderation
 from tendoor.public.reference import typical_prices
 from tendoor.public.screening import (
+    LATIN,
     clean_text,
     has_personal_data,
     is_frontline_hospital,
@@ -74,18 +76,13 @@ def _publishable(items: pd.DataFrame, moderation: Moderation) -> pd.DataFrame:
     return items[~hidden & ~pd.Series(banned, index=items.index, dtype=bool)]
 
 
-_LATIN = str.maketrans("aceiopxyhkbmt", "асеіорхунквмт")
-
-
 def _one_name(items: pd.DataFrame) -> pd.Series:
     """Одна назва для одного замовника: він пише себе по-різному, тож беремо найчастіший запис.
 
     Тотожність визначає ЄДРПОУ, а де його ще не зібрано — назва без регістру, лапок і латинських «двійників».
     Різним закладам з однаковою назвою в тій самій області дописуємо код, щоб їхні ціни не змішувалися.
     """
-    key = (
-        items["entity"].str.lower().str.translate(_LATIN).str.replace(r"[\W_]+", " ", regex=True).str.strip()
-    )
+    key = items["entity"].str.lower().str.translate(LATIN).str.replace(r"[\W_]+", " ", regex=True).str.strip()
     code = items["entity_code"].fillna("")
     known = pd.DataFrame({"key": key, "region": items["region"], "code": code})[code != ""].drop_duplicates()
     same_name = known.groupby(["key", "region"])["code"].agg(["nunique", "first"])
@@ -150,6 +147,10 @@ def build(
         if not MIN_RATIO <= ratio < MAX_RATIO or r["price"] <= high or diff < MIN_DIFF:
             continue
         if (per_pack_ratio(r, peers) or ratio) < MIN_RATIO:
+            continue
+        # решту сторінок сайту рахуємо разом із цим закладом: там запис теж має лишатися незвичним
+        everyone = price_range(pd.concat([peers, find_same(r, items)]))
+        if everyone is None or r["price"] / everyone[1] < MIN_RATIO:
             continue
         doubts = []
         if r["price_source"] == "contract" and is_average(r["unit_price_base"], r["quantity_base"]):

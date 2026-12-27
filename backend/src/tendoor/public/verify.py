@@ -3,6 +3,8 @@
 import logging
 import re
 
+import httpx
+
 from tendoor.infra.prozorro import ProzorroClient
 from tendoor.public.build import MIN_DIFF
 
@@ -33,6 +35,18 @@ def names_other_goods(title: str, description: str) -> bool:
             kinds.setdefault(found[1], set()).add(found[2])
     # «сир твердий, сир м'який»: той самий товар у двох різновидах
     return any(good not in description or len(sub - {""}) > 1 for good, sub in kinds.items())
+
+
+def is_general_title(title: str, description: str) -> bool:
+    """Чи назва закупівлі («Продукти харчування») не згадує єдиного товару, який у ній записано."""
+
+    def plain(text: str) -> str:
+        # «соки», «солі»: у цих словах змінюється корінь
+        return re.sub(r"['’]", "", text.lower()).replace("сок", "сік").replace("солі", "сіль")
+
+    words = re.findall(r"[^\W\d_]{3,}", plain(description))
+    stems = {w[: 3 if len(w) < 6 else 4] for w in words}
+    return bool(title and stems) and not any(s in plain(title) for s in stems)
 
 
 def _amount(value: dict | None) -> float:
@@ -75,6 +89,10 @@ def _close(value: float, expected: float) -> bool:
     return expected > 0 and any(abs(value / expected / k - 1) <= TOLERANCE for k in (1, 1 / 1.2))
 
 
+def _gone(doc: object) -> bool:
+    return isinstance(doc, httpx.HTTPStatusError) and doc.response.status_code in (404, 410)
+
+
 async def verify(
     data: dict, evidence: list[dict], client: ProzorroClient, known: dict[str, list[float]] | None = None
 ) -> tuple[dict, list[dict], dict[str, list[float]]]:
@@ -95,7 +113,11 @@ async def verify(
     for r in records:
         tid = r["id"].split("-", 1)[0]
         found = [contracts[c] for c in refs.get(tid, [])]
-        if tid not in refs or any(isinstance(c, Exception) for c in found):
+        if any(_gone(d) for d in [docs[tid], *found]):
+            # документ прибрали з Prozorro: попередній результат уже не чинний; багато таких – ознака збою
+            scale = None
+            failed += 1
+        elif tid not in refs or any(isinstance(c, Exception) for c in found):
             price, scale = known.get(r["id"], (None, None))
             if price != r["price"]:
                 log.warning("%s: не вдалося звірити договір, запис не показуємо", r["code"])
@@ -103,9 +125,10 @@ async def verify(
                 continue
         else:
             scale = current_scale(r, docs[tid], found)
-            if len(docs[tid]["items"]) == 1 and names_other_goods(
-                docs[tid].get("title") or "", r["description"]
-            ):
+            title = docs[tid].get("title") or ""
+            if len(docs[tid]["items"]) == 1 and is_general_title(title, r["description"]):
+                r = r | {"doubts": [*r["doubts"], "general"]}
+            if len(docs[tid]["items"]) == 1 and names_other_goods(title, r["description"]):
                 log.info("%s: у назві закупівлі інший товар: %s", r["code"], docs[tid]["title"])
                 mixed.add((r["entity"], r["description"], r["price"]))
                 scale = None

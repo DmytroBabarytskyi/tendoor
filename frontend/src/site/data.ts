@@ -37,7 +37,7 @@ export type Anomaly = {
   factors: Factor[]
   chart: Chart
   /** average – ціну пораховано із суми договору; pack – схоже, ціну за кілограм назвали ціною упаковки */
-  doubts: ('average' | 'pack')[]
+  doubts: ('average' | 'pack' | 'general')[]
   /** дорожчий різновид товару, для якого така ціна звична, хоча в описі його не названо */
   variant: { name: string; low: number; high: number } | null
   /** пояснення замовника, якщо він його надіслав */
@@ -99,7 +99,7 @@ export const CATEGORIES: Record<string, string> = {
 /** Однаковий запис для пошуку: без апострофів, десяткова крапка замість коми. */
 export const fold = (s: string) =>
   s
-    .toLocaleLowerCase('uk')
+    .toLowerCase()
     .replace(/['’ʼ‘′´`]/g, '')
     .replace(/(\d),(?=\d)/g, '$1.')
 
@@ -187,13 +187,14 @@ export const prozorroUrl = (code: string) => `https://prozorro.gov.ua/tender/${e
 export const UNIT_DOUBT_RATIO = 3
 
 /** Чим може пояснюватися різниця, крім вищої ціни; порожньо – очевидного пояснення немає. */
-export function explanations(a: Pick<Anomaly, 'ratio' | 'doubts' | 'variant' | 'unit'>): string[] {
+export function explanations(a: Pick<Anomaly, 'price' | 'high' | 'ratio' | 'doubts' | 'variant' | 'unit'>): string[] {
   const unit = unitShort(a.unit)
   const out: string[] = []
   if (a.variant)
     out.push(`Якщо цей товар ${a.variant.name}, то така ціна звична: більшість платить від ${money(a.variant.low)} до ${money(a.variant.high)} грн/${unit}. В описі закупівлі різновид не вказано.`)
   if (a.doubts.includes('average')) out.push(`Ціна за ${unit} не виходить у цілих копійках. Можливо, одним рядком записали кілька сортів або товарів, і це їхня середня ціна.`)
-  if (a.doubts.includes('pack') || a.ratio >= UNIT_DOUBT_RATIO) out.push(`Можлива помилка в даних: ціну за упаковку й ціну за ${unit} могли переплутати.`)
+  if (a.doubts.includes('general')) out.push('Назва закупівлі загальна, а рядок у ній один. Можливо, ця ціна охоплює кілька товарів.')
+  if (a.doubts.includes('pack') || a.ratio >= UNIT_DOUBT_RATIO || a.price >= 2 * a.high) out.push(`Можлива помилка в даних: ціну за упаковку й ціну за ${unit} могли переплутати.`)
   return out
 }
 
@@ -206,14 +207,29 @@ export const citation = (a: Anomaly, url: string, today: Date) =>
   [...explanations(a), 'Вища ціна не є доказом порушення.'].join(' ') +
   `\nДжерело: Tendoor, автоматичне порівняння відкритих даних Prozorro, переглянуто ${date(today)}. ${url}`
 
+const PLACE = {
+  above: 'Це вище за ціни, які платить більшість замовників. Причина (якість, фасування, доставка): ______',
+  upper: 'Це в межах, у яких платить більшість замовників, але ближче до верхньої.',
+  usual: 'Це в межах, у яких платить більшість замовників.',
+  below: 'Це нижче за ціни, які платить більшість замовників.',
+}
+
+function ownPrice(v: ProductPrice, paid: number) {
+  const { level, text } = checkPrice(v, paid)
+  const price = `Наша ціна: ${money(paid)} грн/${unitShort(v.unit)} ${vatText(v.vat)}.`
+  if (level === 'doubt') return price // схоже, переплутано упаковку: висновку в документ не пишемо
+  return level === 'above' || level === 'below' ? `${price} ${PLACE[level]}` : `${price} ${PLACE[level]} ${text}`
+}
+
 /** Довідка про звичайну ціну, яку можна вставити в лист чи документ. */
-export function priceNote(p: Product, v: ProductPrice, period: Pick<SiteData, 'from' | 'to'>, url: string, own?: number) {
+export function priceNote(p: Product, v: ProductPrice, period: Pick<SiteData, 'from' | 'to'>, url: string, paid?: number) {
   const unit = unitShort(v.unit)
+  const own = paid && ownPrice(v, paid)
   return [
     `${p.name}, ціна за ${unit}, ${vatText(v.vat)}.`,
     `Звичайна ціна (медіана): ${money(v.median)} грн. Більшість замовників платить від ${money(v.low)} до ${money(v.high)} грн. Замовників у порівнянні: ${v.buyers}.`,
     ...(v.trend ? [`Попередні 30 днів: ${money(v.trend[0])} грн, останні 30 днів: ${money(v.trend[1])} грн.`] : []),
-    ...(own ? [`Наша ціна: ${money(own)} грн/${unit}.`] : []),
+    ...(own ? [own] : []),
     `Джерело: договори в Prozorro з ${date(period.from)} до ${date(period.to)}, розрахунок Tendoor. Це орієнтир, а не офіційна ціна: якість, обсяг і доставка можуть відрізнятися.`,
     url,
   ].join('\n')
@@ -290,7 +306,7 @@ export function times(ratio: number): string {
 }
 
 export type View = 'check' | 'buyers' | 'records' | 'analysis' | 'about' | 'full'
-export type Route = { view: View; id?: string; product?: string; buyer?: string; filters?: Filters; query?: string }
+export type Route = { view: View; id?: string; product?: string; variant?: string; buyer?: string; filters?: Filters; query?: string }
 
 /** Адреса добірки: у ній лише те, що відрізняється від початкового вигляду. */
 export function recordsHash(f: Filters): string {
@@ -315,12 +331,16 @@ function readFilters(text: string): Filters {
   }
 }
 
-export const productHash = (name: string) => `#p=${encodeURIComponent(name)}`
+/** Посилання на продукт, а з варіантом – саме на його одиницю й ПДВ: ціни в них різні. */
+export const productHash = (name: string, v?: Pick<ProductPrice, 'unit' | 'vat'>) =>
+  `#p=${encodeURIComponent(name)}${v ? `&v=${v.unit}-${v.vat ? 1 : 0}` : ''}`
 
 /** Який екран відкрити за адресою; невідома адреса – це посилання на запис. */
 export function route(hash: string): Route {
   if (hash.startsWith('#records?')) return { view: 'records', filters: readFilters(hash.slice(9)) }
   if (/^#analysis(\?|$)/.test(hash)) return { view: 'analysis', query: hash.slice(10) }
+  const [, variant] = /^#p=.*&v=([A-Z\d]+-[01])$/.exec(hash) ?? []
+  if (variant) return { ...route(hash.slice(0, hash.lastIndexOf('&v='))), variant }
   let id: string
   try {
     id = decodeURIComponent(hash.replace(/^#/, '').replace(/%(?![0-9a-f]{2})/gi, '%25')) // «2,5%» могли вписати вручну

@@ -16,16 +16,19 @@ const PACKS: Record<string, Pack[]> = {
 const chip = 'inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
 /** Порівняння власної ціни з цінами інших замовників. Усе рахується в браузері, введене нікуди не надсилається. */
-export default function PriceCheck({ product, period, initial }: { product: Product; period: Pick<SiteData, 'from' | 'to'>; initial?: Pack }) {
+export default function PriceCheck({ product, period, initial, variant }: { product: Product; period: Pick<SiteData, 'from' | 'to'>; initial?: Pack; variant?: string }) {
   const id = useId()
-  const [index, setIndex] = useState(() => product.prices.indexOf(mainPrice(product)))
+  const [index, setIndex] = useState(() => {
+    const asked = product.prices.findIndex((p) => `${p.unit}-${p.vat ? 1 : 0}` === variant)
+    return asked < 0 ? product.prices.indexOf(mainPrice(product)) : asked
+  })
   const [paid, setPaid] = useState('')
   const [pack, setPack] = useState<Pack>(initial ?? { size: '1', small: false })
   const v = product.prices[index]
   const unit = unitShort(v.unit)
   const sameUnit = product.prices.every((p) => p.unit === v.unit)
   const [sum, size] = [parseNumber(paid), parseNumber(pack.size)]
-  const url = `${location.origin}${location.pathname}${productHash(product.name)}`
+  const url = `${location.origin}${location.pathname}${productHash(product.name, product.prices.length > 1 ? v : undefined)}`
   const price = sum && size ? sum / (pack.small ? size / 1000 : size) : undefined
 
   return (
@@ -39,17 +42,17 @@ export default function PriceCheck({ product, period, initial }: { product: Prod
       </p>
 
       <div className="mt-5 rounded-xl border bg-card p-4 sm:p-6">
-        <div className="flex flex-wrap gap-x-4 gap-y-3">
-          <label className="w-full sm:w-40">
+        <div className="flex gap-x-3 sm:gap-x-4">
+          <label className="min-w-0 flex-1 sm:max-w-40">
             <span className="mb-1 block font-medium">Ваша ціна, грн</span>
             <Input inputMode="decimal" autoComplete="off" value={paid} onChange={(e) => setPaid(e.target.value)} aria-invalid={(paid.trim() !== '' && !sum) || undefined} className="h-12 border-foreground/50 text-lg md:text-lg" />
           </label>
-          <div className="w-full sm:w-auto">
+          <div>
             <label htmlFor={`${id}size`} className="mb-1 block font-medium">
               За скільки?
             </label>
-            <div className="flex flex-wrap items-center gap-2">
-              <Input id={`${id}size`} inputMode="decimal" autoComplete="off" value={pack.size} onChange={(e) => setPack({ ...pack, size: e.target.value })} aria-invalid={!size || undefined} className="h-12 w-24 border-foreground/50 text-lg md:text-lg" />
+            <div className="flex items-center gap-2">
+              <Input id={`${id}size`} inputMode="decimal" autoComplete="off" value={pack.size} onChange={(e) => setPack({ ...pack, size: e.target.value })} aria-invalid={!size || undefined} className="h-12 w-18 border-foreground/50 text-lg md:text-lg" />
               <select aria-label="Одиниця" value={pack.small ? 's' : 'b'} onChange={(e) => setPack({ ...pack, small: e.target.value === 's' })} className="h-12 rounded-md border border-foreground/50 bg-card px-3 text-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
                 <option value="b">{unit}</option>
                 <option value="s">{SMALL[v.unit]}</option>
@@ -77,13 +80,15 @@ export default function PriceCheck({ product, period, initial }: { product: Prod
                 {o.vat ? 'з ПДВ' : 'без ПДВ'}
               </label>
             ))}
-            <span className="text-sm text-muted-foreground">Виберіть, як у вашому договорі. Це різні замовники, тому ціна з ПДВ буває й нижчою.</span>
           </fieldset>
         )}
 
         <div role="status" className="mt-4 border-t pt-4">
           {price ? <Result price={price} v={v} unit={unit} /> : <p className="text-muted-foreground">{paid.trim() ? 'Впишіть числа, більші за нуль, наприклад 48,50.' : 'Впишіть ціну, і тут з’явиться відповідь.'}</p>}
         </div>
+        {product.prices.length > 1 && (
+          <p className="mt-3 text-sm text-muted-foreground">Виберіть ПДВ та одиницю, як у вашій пропозиції чи договорі: ці ціни порівнюємо окремо. «Без ПДВ» зазвичай означає повну ціну постачальника, який не є платником ПДВ: додавати 20 % не треба.</p>
+        )}
         <div className="mt-5">
           <PriceChart chart={v.chart} median={v.median} price={price} label="ваша" />
         </div>

@@ -27,9 +27,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const resolved = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme
 
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', resolved === 'dark')
-  }, [resolved])
+  // під час рендеру, а не в ефекті: графіки читають кольори теми, щойно рендеряться самі
+  document.documentElement.classList.toggle('dark', resolved === 'dark')
 
   const setTheme = useCallback((t: ThemeChoice) => {
     setThemeState(t)

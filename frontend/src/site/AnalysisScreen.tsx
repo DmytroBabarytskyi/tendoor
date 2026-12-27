@@ -5,24 +5,18 @@ import { cn } from '@/lib/utils'
 import { useTheme } from '@/theme/context'
 import { FAR, analysisHash, dayOf, daysOption, isChartData, keyOf, pickRows, readChoice, scatterOption, type ChartData, type Choice, type Row } from './analysis'
 import { CATEGORIES, explanations, plural, type SiteData } from './data'
+import { useFile } from './load'
 import { LoadFailed } from './LoadFailed'
 
 const selectClass =
   'h-11 w-full min-w-0 rounded-md border border-foreground/50 bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm'
-const link = 'text-primary underline-offset-4 hover:underline'
+const link = 'text-primary underline underline-offset-4'
 const OTHER = '150' // розділ без уточнення: замовник указав лише «продукти харчування»
 const category = (c: string) => CATEGORIES[c] ?? (c === OTHER ? 'Продукти без уточнення' : `ДК ${c}`)
 
 /** Живий графік замість знімка екрана повної версії: пораховано наперед, тож сервер не потрібен. */
 export default function Analysis({ data, query }: { data: SiteData; query: string }) {
-  const [charts, setCharts] = useState<ChartData | null>(null)
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    fetch('./charts.json', { cache: 'no-cache' })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d) => (isChartData(d) ? setCharts(d) : Promise.reject(new Error('charts.json'))))
-      .catch(() => setFailed(true))
-  }, [])
+  const { data: charts, failed } = useFile('./charts.json', isChartData)
 
   return (
     <>
@@ -38,7 +32,7 @@ export default function Analysis({ data, query }: { data: SiteData; query: strin
       )}
       {charts && (
         <>
-          <Explorer data={data} charts={charts} initial={readChoice(query)} />
+          <Explorer data={data} charts={charts} initial={readChoice(query, charts.regions)} />
           <Overview charts={charts} />
         </>
       )}
@@ -56,13 +50,16 @@ function Explorer({ data, charts, initial }: { data: SiteData; charts: ChartData
 
   const records = useMemo(() => new Map(data.anomalies.map((a) => [a.id, a])), [data])
   const categories = useMemo(() => [...new Set(charts.products.map((p) => p.category))].sort(), [charts])
+  const regions = useMemo(() => [...charts.regions].sort((a, b) => a.localeCompare(b, 'uk')), [charts]) // копія: точки посилаються на область за номером
   const products = useMemo(() => {
     const some = charts.products.filter((p) => !choice.category || p.category === choice.category)
     return some.length ? some : charts.products
   }, [charts, choice.category])
   // з довідника приходить лише назва: беремо її найпоширеніший варіант
-  const product = products.find((p) => keyOf(p) === choice.product) ?? products.find((p) => p.name === choice.product) ?? products[0]
-  const { rows, far, median } = useMemo(() => pickRows(charts, product, choice), [charts, product, choice])
+  const asked = products.find((p) => keyOf(p) === choice.product) ?? products.find((p) => p.name === choice.product)
+  const product = asked ?? products[0]
+  const names = useMemo(() => [...products].sort((a, b) => a.name.localeCompare(b.name, 'uk')), [products])
+  const { rows, far, median } = useMemo(() => pickRows(charts, product, choice, records), [charts, product, choice, records])
   const option = useMemo(
     () => scatterOption(rows, product, choice.axis, charts, records),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- кольори графіка беруться з теми
@@ -91,7 +88,7 @@ function Explorer({ data, charts, initial }: { data: SiteData; charts: ChartData
           ))}
         </select>
         <select aria-label="Продукт" value={keyOf(product)} onChange={(e) => update({ product: e.target.value })} className={cn(selectClass, 'max-sm:col-span-2')}>
-          {products.map((p) => (
+          {names.map((p) => (
             <option key={keyOf(p)} value={keyOf(p)}>
               {p.name}, грн/{unitShort(p.unit)} {p.vat ? 'з ПДВ' : 'без ПДВ'} ({p.points.length})
             </option>
@@ -99,7 +96,7 @@ function Explorer({ data, charts, initial }: { data: SiteData; charts: ChartData
         </select>
         <select aria-label="Область" value={choice.region} onChange={(e) => update({ region: e.target.value })} className={selectClass}>
           <option value="">Уся Україна</option>
-          {charts.regions.map((r) => (
+          {regions.map((r) => (
             <option key={r}>{r}</option>
           ))}
         </select>
@@ -110,6 +107,11 @@ function Explorer({ data, charts, initial }: { data: SiteData; charts: ChartData
         </select>
       </div>
 
+      {choice.product && !asked && (
+        <p className="mt-4 rounded-lg border border-warning bg-card px-4 py-3 text-sm" role="status">
+          Продукту «{choice.product.split('|')[0]}» у нових даних уже немає, тому показано інший.
+        </p>
+      )}
       <div className="mt-4 rounded-xl border bg-card p-3 sm:p-5">
         <h2 className="text-lg font-semibold break-words">{product.name}</h2>
         <p className="mt-1 text-sm text-muted-foreground tabular">
@@ -133,6 +135,7 @@ function Explorer({ data, charts, initial }: { data: SiteData; charts: ChartData
           ))}
         </div>
         <div className="mt-4">
+          {rows.length > 0 && <p className="mb-1 text-xs text-muted-foreground">Ціна, грн/{unit}</p>}
           {rows.length ? (
             <Chart
               option={option}
@@ -144,7 +147,10 @@ function Explorer({ data, charts, initial }: { data: SiteData; charts: ChartData
             <p className="py-16 text-center text-muted-foreground">За цей період тут таких закупівель немає. Оберіть більший період або всю Україну.</p>
           )}
         </div>
-        <p className="mt-3 text-sm text-muted-foreground tabular" role="status">
+        <p className="mt-3 text-sm">
+          Порожній трикутник – незвична ціна, яку ще не звірено. Зафарбований – звірена з договором, його можна натиснути.
+        </p>
+        <p className="mt-2 text-sm text-muted-foreground tabular" role="status">
           {int(total)} {plural(total, 'закупівля', 'закупівлі', 'закупівель')}, незвичних цін: {int(unusual)}.
           {far > 0 && ` Ще ${int(far)} не показано: ціна відрізняється більш ніж у ${FAR} разів, найімовірніше через помилку в одиниці виміру.`}
         </p>

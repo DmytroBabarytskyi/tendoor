@@ -28,6 +28,20 @@
           document.documentElement.classList.add('dark')
       } catch (e) {}
     </script>
+    <script>
+      // дані першого екрана просимо одразу, а не після завантаження програми (див. load.ts)
+      if (!/^#(about|fix|full)$/.test(location.hash)) {
+        window.early = {}
+        var files = ['./data.json']
+        if (/^#buyers/.test(location.hash)) files.push('./places.json')
+        if (/^#z=/.test(location.hash)) files.push('./buyers.json')
+        if (/^#analysis/.test(location.hash)) files.push('./charts.json')
+        files.forEach(function (f) {
+          early[f] = fetch(f, { cache: 'no-cache' })
+          early[f].catch(function () {})
+        })
+      }
+    </script>
   </head>
   <body>
     <!-- видно, доки завантажується програма, і тим, у кого вона не працює; далі вміст замінює React -->

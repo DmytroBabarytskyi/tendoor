@@ -86,10 +86,34 @@ _SAME = {
     "куриний": {"курячий"},
     "курок": {"курячий"},
     "листя": {"лист"},
-    **dict.fromkeys(("заморожений", "свіжоморожений"), {"морожений"}),
+    "солодковершковий": {"вершковий"},
+    "вівсянка": {"круп", "вівсяний"},
+    "ізюм": {"родзинка"},
+    "фрукт": {"фруктовий"},
+    "круглозернистий": {"круглий"},
+    "довгозернистий": {"довгий"},
+    **dict.fromkeys(("солений", "солон"), {"солоний"}),
+    **dict.fromkeys(("паніровочний", "панірований"), {"панірувальний"}),
+    **dict.fromkeys(
+        ("заморожений", "свіжоморожений", "свіжеморожений", "свіжозаморожений", "свіжозаморож"), {"морожений"}
+    ),
 }
+# слова, які поряд із цим товаром нічого не уточнюють
+_REDUNDANT = (
+    ({"булгур", "кус", "арнаутка", "артек"}, {"круп"}),  # «крупа булгур» і «булгур»
+    ({"булгур", "арнаутка", "артек"}, {"пшеничний"}),
+    ({"сіль"}, {"кухонний", "харчовий", "кам'яна"}),
+    ({"цукор"}, {"білий", "пісок", "кристалічний"}),
+    ({"макарони"}, {"вироби", "пшениця"}),
+)
+# надто загальні назви: ціни під ними різняться в рази
+_TOO_BROAD = ({"сухар"}, {"ягода"}, {"цукерка", "шоколадний"}, {"ковбас", "варений"})
+# літера, від якої залежить ціна, а окремим словом вона губиться
+_LETTERS = (
+    ("макарони", "група", re.compile(r"\bгруп\w*\s*[«\"]?\s*([абв])\b", re.IGNORECASE)),
+    ("манний", "марка", re.compile(r"\bмарк\w*\s*[«\"]?\s*(мт|м|т)\b", re.IGNORECASE)),
+)
 _YEAST = re.compile(r"сух|прес|свіж", re.IGNORECASE)
-_NO_GROATS = {"булгур", "кус", "арнаутка", "артек"}  # «крупа булгур» і «булгур»
 _FISH = {"хек", "оселедець", "скумбрія", "минтай", "хокий", "лосось", "тріска"}  # «риба хек» і «хек»
 _ABBR = re.compile(r"\b([а-яіїєґ])\s*[/\\]\s*([а-яіїєґ])\b", re.IGNORECASE)
 
@@ -101,6 +125,9 @@ _GENERIC = {
     "морожений",
     "заморожений",
     "свіжоморожений",
+    "свіжеморожений",
+    "свіжозаморожений",
+    "свіжозаморож",
     "охолоджений",
     "свіжий",
     "морський",
@@ -144,6 +171,11 @@ def keywords(description: str, description_clean: str) -> frozenset[str]:
     if found & _FORM_MATTERS:
         found |= {FORMS[w] for w in words if w in FORMS}
     out = _unify(found)
+    if out - {"морожений"} in _TOO_BROAD:
+        return frozenset()
+    for base, word, pattern in _LETTERS:
+        if base in out and (letter := pattern.search(description)):
+            out = (out - {word}) | {f"{word} {letter[1].lower()}"}
     if "дріжджі" in out and not _YEAST.search(description):
         return frozenset()  # сухі втричі дорожчі за пресовані
     if "макарони" in out and _DURUM.search(description):
@@ -159,12 +191,13 @@ def pack_class(description: str) -> str:
 
 def _unify(words: frozenset[str]) -> frozenset[str]:
     out = frozenset().union(*(_SAME.get(w, {w}) for w in words))
-    if "макарони" in out:
-        out -= {"вироби"}
-    if out & _NO_GROATS:
-        out -= {"круп"}
+    for goods, extra in _REDUNDANT:
+        if out & goods:
+            out -= extra
     if out & _FISH:
         out -= {"риба"}
+        if {"без", "голови"} <= out:
+            out = (out - {"без", "голови"}) | {"обезголовлений"}
     return out
 
 
@@ -211,16 +244,22 @@ def is_average(price: float, quantity: float) -> bool:
     return all(abs(round(price * k, 2) * quantity / k - total) > 0.011 for k in (1, 1.2, 1 / 1.2))
 
 
+def find_same(row: pd.Series, items: pd.DataFrame, *, own: bool = True) -> pd.DataFrame:
+    """Закупівлі того самого товару цим самим замовником (own) або рештою."""
+    same = items["entity"] == row["entity"]
+    return items[
+        (items["unit"] == row["unit"])
+        & (items["vat_included"] == row["vat_included"])
+        & (same if own else ~same)
+        & (items["words"] == row["words"])
+    ]
+
+
 def find_peers(row: pd.Series, items: pd.DataFrame) -> pd.DataFrame | None:
     """Позиції інших замовників з тими самими ознаками товару, одиницею й ПДВ; None — їх замало."""
     if not row["words"]:
         return None
-    peers = items[
-        (items["unit"] == row["unit"])
-        & (items["vat_included"] == row["vat_included"])
-        & (items["entity"] != row["entity"])
-        & (items["words"] == row["words"])
-    ]
+    peers = find_same(row, items, own=False)
     return peers if peers["entity"].nunique() >= MIN_ENTITIES else None
 
 
@@ -232,3 +271,10 @@ def price_range(peers: pd.DataFrame) -> tuple[float, float, float] | None:
     by_entity = np.log(peers["price"]).groupby(peers["entity"]).median()
     low, mid, high = np.exp(by_entity.quantile([0.1, 0.5, 0.9]))
     return (low, mid, high) if high / low <= MAX_SPREAD else None
+
+
+def is_local_price(group: pd.DataFrame) -> bool:
+    """Чи половина замовників платить ту саму ціну в одній області: це один постачальник, а не ринок."""
+    buyers = group.drop_duplicates(["entity", "price"])
+    same = buyers[buyers["price"].round(2) == buyers["price"].round(2).mode()[0]]
+    return same["entity"].nunique() * 2 >= group["entity"].nunique() and same["region"].nunique() == 1

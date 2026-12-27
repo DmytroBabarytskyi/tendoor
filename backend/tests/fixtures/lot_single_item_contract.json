@@ -3,24 +3,24 @@
  "date": "2026-09-10T18:12:12.420801+03:00",
  "dateModified": "2026-09-25T17:30:58.539188+03:00",
  "dateCreated": "2026-08-25T16:44:20.825262+03:00",
- "tenderID": "UA-2026-08-25-012324-a",
+ "tenderID": "UA-2026-08-25-000000-a",
  "owner": "prom.ua",
- "title": "Мобільна робоча станція тип 1, мобільна робоча станція тип 2, мобільна робоча станція тип 3, робоча станція до системи відеоспостереження 4 лоти: лот № 1 - Мобільна робоча станція тип 1; лот № 2 - Мобільна робоча станція тип 2; лот № 3 - Мобільна робоча станція тип 3; лот № 4 - Робоча станція до системи відеоспостереження\n",
+ "title": "ноутбук тип 1, ноутбук тип 2, ноутбук тип 3, комп’ютер для бібліотеки 4 лоти: лот № 1 - ноутбук тип 1; лот № 2 - ноутбук тип 2; лот № 3 - ноутбук тип 3; лот № 4 - комп’ютер для бібліотеки\n",
  "mainProcurementCategory": "goods",
  "procurementMethod": "open",
  "submissionMethod": "electronicAuction",
  "awardCriteria": "lowestCost",
  "procuringEntity": {
-  "name": "Служба безпеки України",
+  "name": "Управління освіти Прикладної міської ради",
   "identifier": {
    "scheme": "UA-EDR",
-   "id": "00034074",
-   "legalName": "Служба безпеки України"
+   "id": "00000001",
+   "legalName": "Управління освіти Прикладної міської ради"
   },
   "address": {
    "countryName": "Україна"
   },
-  "kind": "defense"
+  "kind": "general"
  },
  "value": {
   "currency": "UAH",
@@ -33,10 +33,10 @@
  },
  "lots": [
   {
-   "title": "лот № 1 - Мобільна робоча станція тип 1",
+   "title": "лот № 1 - ноутбук тип 1",
    "description": "лот № 1 - Машини для обробки даних (апаратна частина), код ДК 021:2015 - 30210000-4",
    "status": "complete",
-   "id": "5a0d838e1e1b46979d40d3db5d125911",
+   "id": "25f8f01b0a4bfdde11dfe27ec9f98017",
    "date": "2026-09-25T17:13:11.705418+03:00",
    "value": {
     "currency": "UAH",
@@ -55,14 +55,13 @@
    "auctionPeriod": {
     "startDate": "2026-09-03T14:49:08.648000+03:00",
     "endDate": "2026-09-03T15:12:09.198733+03:00"
-   },
-   "auctionUrl": "https://auctions.prozorro.gov.ua/tenders/d1a0061e88624031a47cc1adda98a924_5a0d838e1e1b46979d40d3db5d125911"
+   }
   },
   {
-   "title": "лот № 2 - Мобільна робоча станція тип 2",
+   "title": "лот № 2 - ноутбук тип 2",
    "description": "лот № 2 - Машини для обробки даних (апаратна частина), код ДК 021:2015 - 30210000-4",
    "status": "complete",
-   "id": "4d548ad266694673860ca758faaed587",
+   "id": "18b67d50017eebdca0502621704ed672",
    "date": "2026-09-25T17:24:53.891074+03:00",
    "value": {
     "currency": "UAH",
@@ -80,10 +79,10 @@
    }
   },
   {
-   "title": "лот № 3 - Мобільна робоча станція тип 3",
+   "title": "лот № 3 - ноутбук тип 3",
    "description": "лот № 3 - Машини для обробки даних (апаратна частина), код ДК 021:2015 - 30210000-4",
    "status": "active",
-   "id": "4052df97baa04c76a922251c0e693e9f",
+   "id": "e764348dfba090d553c2f7380034e332",
    "date": "2026-08-25T16:44:20.825262+03:00",
    "value": {
     "currency": "UAH",
@@ -102,14 +101,13 @@
    "auctionPeriod": {
     "startDate": "2026-09-03T14:05:00.849000+03:00",
     "endDate": "2026-09-03T14:34:01.782974+03:00"
-   },
-   "auctionUrl": "https://auctions.prozorro.gov.ua/tenders/d1a0061e88624031a47cc1adda98a924_4052df97baa04c76a922251c0e693e9f"
+   }
   },
   {
-   "title": "лот № 4 - Робоча станція до системи відеоспостереження",
+   "title": "лот № 4 - комп’ютер для бібліотеки",
    "description": "лот № 4 - Машини для обробки даних (апаратна частина), код ДК 021:2015 - 30210000-4",
    "status": "complete",
-   "id": "0549f09fede3454fba5abab59a0b0072",
+   "id": "c23a81c3a17efe333fadb7cf7732e978",
    "date": "2026-09-25T17:30:58.539188+03:00",
    "value": {
     "currency": "UAH",
@@ -145,8 +143,8 @@
  },
  "items": [
   {
-   "id": "acde15486f1048f1861205f94d997238",
-   "description": "лот № 1 - Мобільна робоча станція тип 1",
+   "id": "c7ba27db974a5698f62064cbfad0010e",
+   "description": "лот № 1 - ноутбук тип 1",
    "unit": {
     "name": "штука",
     "code": "H87"
@@ -157,7 +155,7 @@
     "scheme": "ДК021",
     "id": "30210000-4"
    },
-   "relatedLot": "5a0d838e1e1b46979d40d3db5d125911",
+   "relatedLot": "25f8f01b0a4bfdde11dfe27ec9f98017",
    "deliveryDate": {
     "endDate": "2026-12-15T00:00:00+02:00"
    },
@@ -167,8 +165,8 @@
    }
   },
   {
-   "id": "a00ab6cd95ba4b0684ddea5e5c004d98",
-   "description": "лот № 2 - Мобільна робоча станція тип 2",
+   "id": "180f0cc31bcc2a5997b40f813aaf71e0",
+   "description": "лот № 2 - ноутбук тип 2",
    "unit": {
     "name": "штука",
     "code": "H87"
@@ -179,7 +177,7 @@
     "scheme": "ДК021",
     "id": "30210000-4"
    },
-   "relatedLot": "4d548ad266694673860ca758faaed587",
+   "relatedLot": "18b67d50017eebdca0502621704ed672",
    "deliveryDate": {
     "endDate": "2026-12-15T00:00:00+02:00"
    },
@@ -189,8 +187,8 @@
    }
   },
   {
-   "id": "e3117eee54f5421f92ac7ba522f6d3a9",
-   "description": "лот № 3 - Мобільна робоча станція тип 3",
+   "id": "c39b283edaeaae39c40525b0929a7e35",
+   "description": "лот № 3 - ноутбук тип 3",
    "unit": {
     "name": "штука",
     "code": "H87"
@@ -201,7 +199,7 @@
     "scheme": "ДК021",
     "id": "30210000-4"
    },
-   "relatedLot": "4052df97baa04c76a922251c0e693e9f",
+   "relatedLot": "e764348dfba090d553c2f7380034e332",
    "deliveryDate": {
     "endDate": "2026-12-15T00:00:00+02:00"
    },
@@ -211,8 +209,8 @@
    }
   },
   {
-   "id": "b70ebe5e71264fddb137e78e74df4454",
-   "description": "лот № 4 - Робоча станція до системи відеоспостереження",
+   "id": "cf7a6fec9a6c487cab0544c8828f9d2f",
+   "description": "лот № 4 - комп’ютер для бібліотеки",
    "unit": {
     "name": "комплект",
     "code": "KT"
@@ -223,7 +221,7 @@
     "scheme": "ДК021",
     "id": "30210000-4"
    },
-   "relatedLot": "0549f09fede3454fba5abab59a0b0072",
+   "relatedLot": "c23a81c3a17efe333fadb7cf7732e978",
    "deliveryDate": {
     "endDate": "2026-12-15T00:00:00+02:00"
    },
@@ -240,7 +238,7 @@
  },
  "awards": [
   {
-   "id": "a82cda248a7c48838df41a4fa986477b",
+   "id": "bcbe4c890d8b95f7272845ce0da23fa6",
    "status": "active",
    "date": "2026-09-09T16:17:42.742272+03:00",
    "value": {
@@ -250,25 +248,20 @@
    },
    "suppliers": [
     {
-     "name": "ТОВ \"Інтеграційні Системи\"",
+     "name": "ТОВ \"Приклад 2\"",
      "identifier": {
       "scheme": "UA-EDR",
-      "id": "35431019",
-      "legalName": "ТОВ \"Інтеграційні Системи\"",
-      "uri": "http://integritysys.com.ua"
+      "id": "00000002",
+      "legalName": "ТОВ \"Приклад 2\""
      },
      "address": {
-      "streetAddress": "вул.П.Скоропадського, 39, оф.103",
-      "locality": "Київ",
-      "region": "м. Київ",
-      "postalCode": "01032",
       "countryName": "Україна"
      },
      "scale": "mid"
     }
    ],
-   "bid_id": "44196acba2024e9889b09ef5e5eb7b84",
-   "lotID": "5a0d838e1e1b46979d40d3db5d125911",
+   "bid_id": "cc048a226dd072774d296cdc07439120",
+   "lotID": "25f8f01b0a4bfdde11dfe27ec9f98017",
    "period": {
     "startDate": "2026-09-03T15:12:09.198733+03:00",
     "endDate": "2026-09-11T00:00:00+03:00"
@@ -281,7 +274,7 @@
    }
   },
   {
-   "id": "3f5ea2fdf9c74573b13ba73ef1d92c07",
+   "id": "23f4868778cca431a8ed13151b946624",
    "status": "active",
    "date": "2026-09-09T16:20:11.303219+03:00",
    "value": {
@@ -291,25 +284,20 @@
    },
    "suppliers": [
     {
-     "name": "ТОВ \"АЛЕСТА\"",
+     "name": "ТОВ \"Приклад 3\"",
      "identifier": {
       "scheme": "UA-EDR",
-      "id": "42232756",
-      "legalName": "ТОВ \"АЛЕСТА\"",
-      "uri": "https://alesta.ua/"
+      "id": "00000003",
+      "legalName": "ТОВ \"Приклад 3\""
      },
      "address": {
-      "streetAddress": "вулиця Дмитрівська (Шевченківський Р-Н), будинок 66а, офіс 65",
-      "locality": "місто Київ",
-      "region": "м. Київ",
-      "postalCode": "01135",
       "countryName": "Україна"
      },
      "scale": "mid"
     }
    ],
-   "bid_id": "c3f397ed1f3f4de99b392dc2efa955b2",
-   "lotID": "4d548ad266694673860ca758faaed587",
+   "bid_id": "52858c54b7cb890c5b2e391242f0801f",
+   "lotID": "18b67d50017eebdca0502621704ed672",
    "period": {
     "startDate": "2026-09-03T15:12:09.198733+03:00",
     "endDate": "2026-09-11T00:00:00+03:00"
@@ -322,7 +310,7 @@
    }
   },
   {
-   "id": "9e58ed96fcce47028620f3c9a46f87e6",
+   "id": "602ea9938694201552acc6ab8a2fb8ac",
    "status": "active",
    "date": "2026-09-10T18:12:12.420801+03:00",
    "value": {
@@ -332,27 +320,20 @@
    },
    "suppliers": [
     {
-     "name": "ТОВАРИСТВО З ОБМЕЖЕНОЮ ВІД­ПО­ВІД­АЛЬ­НІ­СТЮ «ЮДІТРЕЙД»",
-     "name_en": "LIMITED LIABILITY COMPANY “UDITRADE”",
+     "name": "ТОВ \"Приклад 4\"",
      "identifier": {
       "scheme": "UA-EDR",
-      "id": "42036301",
-      "legalName": "ТОВАРИСТВО З ОБМЕЖЕНОЮ ВІД­ПО­ВІД­АЛЬ­НІ­СТЮ «ЮДІТРЕЙД»",
-      "legalName_en": "LIMITED LIABILITY COMPANY “UDITRADE”"
+      "id": "00000004",
+      "legalName": "ТОВ \"Приклад 4\""
      },
      "address": {
-      "streetAddress": "вул.Соборності 19В",
-      "locality": "Полтава",
-      "region": "Полтавська область",
-      "postalCode": "36000",
-      "countryName": "Україна",
-      "countryName_en": "Україна"
+      "countryName": "Україна"
      },
      "scale": "micro"
     }
    ],
-   "bid_id": "d25ac01336244c63a73078342148e9b0",
-   "lotID": "4052df97baa04c76a922251c0e693e9f",
+   "bid_id": "330a13a85f84078e1fc96f28d45b8218",
+   "lotID": "e764348dfba090d553c2f7380034e332",
    "period": {
     "startDate": "2026-09-03T15:12:09.198733+03:00",
     "endDate": "2026-09-11T00:00:00+03:00"
@@ -365,7 +346,7 @@
    }
   },
   {
-   "id": "a29848c4096b46379380f9fa0576c31f",
+   "id": "4ebd3c3d90aa88c838de93836de89a24",
    "status": "active",
    "date": "2026-09-09T16:25:35.513136+03:00",
    "value": {
@@ -375,24 +356,20 @@
    },
    "suppliers": [
     {
-     "name": "ТОВ \"НЕОЛЕКС\"",
+     "name": "ТОВ \"Приклад 5\"",
      "identifier": {
       "scheme": "UA-EDR",
-      "id": "36113613",
-      "legalName": "ТОВ \"НЕОЛЕКС\""
+      "id": "00000005",
+      "legalName": "ТОВ \"Приклад 5\""
      },
      "address": {
-      "streetAddress": "ВУЛИЦЯ СІМ'Ї СОСНІНИХ, будинок 8, квартира 42",
-      "locality": "місто Київ",
-      "region": "м. Київ",
-      "postalCode": "03148",
       "countryName": "Україна"
      },
      "scale": "mid"
     }
    ],
-   "bid_id": "4bfc2006577840d8a44556023be42ef3",
-   "lotID": "0549f09fede3454fba5abab59a0b0072",
+   "bid_id": "9de13751c66ab58729e04f716e7baf20",
+   "lotID": "c23a81c3a17efe333fadb7cf7732e978",
    "period": {
     "startDate": "2026-09-03T15:12:09.198733+03:00",
     "endDate": "2026-09-11T00:00:00+03:00"
@@ -407,12 +384,12 @@
  ],
  "contracts": [
   {
-   "id": "ba1fc15debb749dc936137f5ac62ba31",
+   "id": "42752a9deef9db163cbb436563b1d134",
    "status": "active",
-   "awardID": "a82cda248a7c48838df41a4fa986477b",
+   "awardID": "bcbe4c890d8b95f7272845ce0da23fa6",
    "date": "2026-09-25T17:13:11.705418+03:00",
-   "contractID": "UA-2026-08-25-012324-a-a1",
-   "title": "лот № 1 - Мобільна робоча станція тип 1",
+   "contractID": "UA-2026-08-25-000000-a-a1",
+   "title": "лот № 1 - ноутбук тип 1",
    "title_en": null,
    "description": "лот № 1 - Машини для обробки даних (апаратна частина), код ДК 021:2015 - 30210000-4",
    "description_en": null,
@@ -424,12 +401,12 @@
    }
   },
   {
-   "id": "defa54f976af467cb79ac7579c680adb",
+   "id": "c080f635313d78f3ce90ecc191ca193b",
    "status": "active",
-   "awardID": "3f5ea2fdf9c74573b13ba73ef1d92c07",
+   "awardID": "23f4868778cca431a8ed13151b946624",
    "date": "2026-09-25T17:24:53.891074+03:00",
-   "contractID": "UA-2026-08-25-012324-a-a2",
-   "title": "лот № 2 - Мобільна робоча станція тип 2",
+   "contractID": "UA-2026-08-25-000000-a-a2",
+   "title": "лот № 2 - ноутбук тип 2",
    "title_en": null,
    "description": "лот № 2 - Машини для обробки даних (апаратна частина), код ДК 021:2015 - 30210000-4",
    "description_en": null,
@@ -441,12 +418,12 @@
    }
   },
   {
-   "id": "d435dcc01b6343d7a71cf395ff8ce0de",
+   "id": "d6098e651405232fa654e9c827fb5be5",
    "status": "active",
-   "awardID": "a29848c4096b46379380f9fa0576c31f",
+   "awardID": "4ebd3c3d90aa88c838de93836de89a24",
    "date": "2026-09-25T17:30:58.539188+03:00",
-   "contractID": "UA-2026-08-25-012324-a-a3",
-   "title": "лот № 4 - Робоча станція до системи відеоспостереження",
+   "contractID": "UA-2026-08-25-000000-a-a3",
+   "title": "лот № 4 - комп’ютер для бібліотеки",
    "title_en": null,
    "description": "лот № 4 - Машини для обробки даних (апаратна частина), код ДК 021:2015 - 30210000-4",
    "description_en": null,
@@ -458,12 +435,12 @@
    }
   },
   {
-   "id": "83b976355f9c4606993c00241381d582",
+   "id": "e1e0fc091a2da78a1d2098cd339e7c7f",
    "status": "pending",
-   "awardID": "9e58ed96fcce47028620f3c9a46f87e6",
+   "awardID": "602ea9938694201552acc6ab8a2fb8ac",
    "date": "2026-09-10T18:12:12.420801+03:00",
-   "contractID": "UA-2026-08-25-012324-a-a4",
-   "title": "лот № 3 - Мобільна робоча станція тип 3",
+   "contractID": "UA-2026-08-25-000000-a-a4",
+   "title": "лот № 3 - ноутбук тип 3",
    "title_en": null,
    "description": "лот № 3 - Машини для обробки даних (апаратна частина), код ДК 021:2015 - 30210000-4",
    "description_en": null,
@@ -475,5 +452,5 @@
    }
   }
  ],
- "id": "d1a0061e88624031a47cc1adda98a924"
+ "id": "945a4569fc6c55c8eaeb9216e952642c"
 }

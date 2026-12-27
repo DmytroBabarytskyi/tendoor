@@ -57,6 +57,7 @@ def main() -> None:
         points = charts.finish(data.pop("charts"), data["anomalies"], rejected)
         build.write(points, args.out.with_name("charts.json"))
         build.write(found_buyers, args.out.with_name("buyers.json"))
+        build.write(buyers.places(found_buyers), args.out.with_name("places.json"))
         build.write(data, args.out)
         table.write_table(data, args.out.with_name("tendoor.xlsx"))
         if args.out.with_name("index.html").exists():

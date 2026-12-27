@@ -30,10 +30,17 @@ ABOUT = [
 ]
 
 
+def is_unit_doubt(a: dict) -> bool:
+    """Ціна надто далеко від звичайних (як у data.ts сайту)."""
+    return a["ratio"] >= 3 or a["price"] >= 2 * a["high"] or "pack" in a["doubts"]
+
+
 def _doubts(a: dict) -> list[str]:
-    found = ["можлива помилка в одиниці виміру"] if a["ratio"] >= 3 or "pack" in a["doubts"] else []
+    found = ["можлива помилка в одиниці виміру"] if is_unit_doubt(a) else []
     if "average" in a["doubts"]:
         found.append("можливо, середня ціна кількох сортів чи товарів")
+    if "general" in a["doubts"]:
+        found.append("назва закупівлі загальна: можливо, ціна охоплює кілька товарів")
     if v := a["variant"]:
         found.append(f"для товару «{v['name']}» звичні {v['low']}–{v['high']} грн")
     return found

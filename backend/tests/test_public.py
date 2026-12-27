@@ -12,18 +12,26 @@ from openpyxl import load_workbook
 from tendoor.infra.prozorro import ProzorroClient
 from tendoor.ml.calibration import FEATURES
 from tendoor.public import build as build_mod
+from tendoor.public import buyers as buyers_mod
 from tendoor.public import charts, insight
 from tendoor.public import collect as collect_mod
 from tendoor.public.buyers import finish
 from tendoor.public.collect import collect, tender_rows
-from tendoor.public.comparable import is_average, is_specific, keywords, likely_variant, per_pack_ratio
+from tendoor.public.comparable import (
+    is_average,
+    is_local_price,
+    is_specific,
+    keywords,
+    likely_variant,
+    per_pack_ratio,
+)
 from tendoor.public.moderation import Moderation
 from tendoor.public.pages import TOPICS, by_topic, write_pages
-from tendoor.public.reference import _trend, typical_prices
+from tendoor.public.reference import _tidy, _trend, typical_prices
 from tendoor.public.screening import clean_text, has_personal_data, is_frontline_hospital, is_military
 from tendoor.public.store import Store
 from tendoor.public.table import write_table
-from tendoor.public.verify import names_other_goods, verify
+from tendoor.public.verify import is_general_title, names_other_goods, verify
 from tendoor.services.normalization import clean_description
 
 DAY = date(2026, 12, 16)
@@ -551,6 +559,7 @@ def test_typical_prices_need_enough_buyers_and_stable_price():
                     "unit": "KGM",
                     "vat_included": "False",
                     "entity": [f"Ліцей {i}" for i in range(len(prices))],
+                    "region": [f"Область {i}" for i in range(len(prices))],
                     "price": prices,
                     "day": "2026-12-10",
                 }
@@ -656,7 +665,7 @@ def test_trend_needs_enough_buyers_in_both_periods():
 
 
 async def test_verified_records_survive_api_outage():
-    api = httpx.MockTransport(lambda r: httpx.Response(404))
+    api = httpx.MockTransport(lambda r: httpx.Response(403))
     records = [
         {"id": f"t{i}-i1", "code": f"UA-{i}", "price": 50.0, "quantity": 10.0, "diff": 1500} | WHO
         for i in range(5)
@@ -668,10 +677,19 @@ async def test_verified_records_survive_api_outage():
     assert "t9-i1" not in checked
 
 
-def test_contract_vat_must_match_unit_price_vat():
-    d = tender(qty=10, amount=500)
-    d["items"][0]["unit"]["value"] = {"amount": 50, "currency": "UAH", "valueAddedTaxIncluded": True}
-    assert tender_rows(d, DAY, ["15"]) == []
+def test_contract_sum_tells_whether_unit_price_has_vat():
+    def rows(item_vat: bool, contract_vat: bool, amount: float) -> list[str]:
+        d = tender(qty=10, amount=amount)
+        d["items"][0]["unit"]["value"] = {"amount": 50, "currency": "UAH", "valueAddedTaxIncluded": item_vat}
+        d["contracts"][0]["value"]["valueAddedTaxIncluded"] = contract_vat
+        return [r["vat_included"] for r in tender_rows(d, DAY, ["15"])]
+
+    # Prozorro завжди позначає ціну за одиницю «без ПДВ», хоч би який був договір
+    assert rows(False, True, 500) == ["True"]
+    assert rows(False, True, 600) == ["False"]
+    assert rows(False, True, 900) == []
+    assert rows(False, False, 500) == ["False"]
+    assert rows(True, False, 500) == []
 
 
 def test_only_frontline_hospitals_are_hidden():
@@ -823,8 +841,8 @@ async def test_day_with_food_tenders_but_no_items_is_not_accepted(monkeypatch):
 
     monkeypatch.setattr(collect_mod, "matches_filter", lambda *_: True)
     monkeypatch.setattr(collect_mod, "tender_rows", lambda *_: [])
-    with pytest.raises(collect_mod.DayFailedError):
-        await collect_mod.collect_day(Client(), DAY, ["15"])
+    with pytest.raises(collect_mod.DayFailedError, match="жодної придатної"):
+        await collect_mod.collect_day(Client(), DAY, ["15"], 1)
 
 
 SITE_INDEX = Path(__file__).parents[2] / "frontend/site/index.html"
@@ -906,7 +924,7 @@ def test_charts_name_only_checked_records():
             "item_id": [f"i{i}" for i in range(n)],
             "tender_id": [f"t{i}" for i in range(n)],
             "entity": [f"Ліцей {i}" for i in range(n)],
-            "region": ["Одеська область"] * (n - 1) + [""],
+            "region": ["Київська область"] + ["Одеська область"] * (n - 2) + [""],
             "description": ["Масло вершкове"] * n,
             "words": [frozenset({"масло", "вершкове"})] * n,
             "unit": ["KGM"] * n,
@@ -920,13 +938,97 @@ def test_charts_name_only_checked_records():
     )
     data = charts.chart_data(items, items)
     assert data["overview"]["days"] == [n - 1, 0, 1]
-    assert data["overview"]["regions"] == [["Одеська область", n - 1]]
+    assert data["overview"]["regions"] == [["Одеська область", n - 2], ["Київська область", 1]]
     done = charts.finish(data, [{"id": "i10"}], rejected={"i9"})
     (product,) = done["products"]
     assert (product["name"], product["category"], product["median"]) == ("Масло вершкове", "155", 400)
     rows = product["points"]
     assert len(rows) == n - 1  # запис, що не пройшов звірки, на графік не потрапляє
     assert rows[0] == [0, 400.0, 12.3, 0, 0]  # звичайна ціна, хоч модель її й позначила
-    assert rows[-2] == [0, 950.0, 12.3, 0, 1, "i10"]
+    assert rows[-2] == [0, 950.0, 12.3, 1, 1, "i10"]
     assert rows[-1] == [2, 1000.0, None, -1, 1]
     assert "Ліцей" not in json.dumps(done, ensure_ascii=False)
+
+
+@pytest.mark.parametrize(
+    "entity",
+    [
+        'АКЦІОНЕРНЕ ТОВАРИСТВО "УКPНAФТА"',  # латинські P і A
+        "Вiйськова частина",
+        "Крижопільський виправний центр (№113)",
+        "Коледж з посиленою війсьовою та фізичною підготовкою",
+        "Обласний центр національного спротиву",
+        "Харківські теплові мережі",
+    ],
+)
+def test_screening_is_not_fooled_by_spelling(entity):
+    assert is_military(entity)
+
+
+def test_frontline_hospital_without_region_is_hidden():
+    assert is_frontline_hospital('КНП "ЛIКАРНЯ"', "")
+    assert is_frontline_hospital("Нікопольська міська лікарня", "Дніпропетровська область")
+    assert not is_frontline_hospital("Дніпровська міська лікарня", "Дніпропетровська область")
+    assert not is_frontline_hospital("Ліцей № 5", "")
+    assert not is_military("Метеорологічний ліцей") and not is_military("Школа", description="Defrosted peas")
+    for text in ("крупа фоп х", "Послуги фізична особа-підприємець Коваль", "РНОКПП 1234567890"):
+        assert has_personal_data(text)
+
+
+async def test_record_removed_from_prozorro_is_hidden():
+    def api(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(410)
+
+    record = {"id": "t1-i1", "code": "UA-1", "price": 50.0, "quantity": 10.0, "diff": 1500} | WHO
+    async with ProzorroClient(base_url="https://api.test", transport=httpx.MockTransport(api)) as c:
+        data, _, checked = await verify({"anomalies": [record]}, [], c, {"t1-i1": [50.0, 1.0]})
+    assert data["anomalies"] == [] and not checked
+
+
+async def test_quiet_day_is_accepted_later(tmp_path, monkeypatch):
+    monkeypatch.setattr(collect_mod, "MIN_TENDERS", 2)
+    api = Api({"2026-12-16": ["a", "b"], "2026-12-15": ["c"], "2026-12-14": ["d", "e"]})
+    async with client(api) as c:
+        assert await collect(Store.load(tmp_path), c, 60, today=date(2026, 12, 17), window_days=3) == 2
+        api.feed["2026-12-17"] = api.feed["2026-12-18"] = ["f", "g"]
+        await collect(Store.load(tmp_path), c, 60, today=date(2026, 12, 19), window_days=5)
+    assert "2026-12-15" in Store.load(tmp_path).days
+
+
+def test_same_goods_under_different_spelling_share_a_group():
+    def words(text: str) -> frozenset[str]:
+        return keywords(text, clean_description(text))
+
+    assert words("Масло солодковершкове 73%") == words("Масло вершкове 73%")
+    assert words("Огірки солені") == words("Огірки солоні")
+    assert words("Цукор білий кристалічний") == words("Цукор")
+    assert words("Макарони група А") != words("Макарони група Б")
+    # під цими назвами ціни різняться в рази
+    assert not words("Сухарі") and not words("Ягоди заморожені")
+    assert words("Сухарі панірувальні")
+
+
+def test_one_supplier_price_is_not_usual():
+    local = priced([50.0] * 6 + [40.0, 60.0, 45.0, 55.0], "молоко").assign(region="Житомирська область")
+    assert is_local_price(local)
+    assert not is_local_price(local.assign(region=[f"Область {i}" for i in range(10)]))
+
+
+def test_product_names_have_no_standard_numbers():
+    assert _tidy("Масло вершкове 73%, ДСТУ 4399:2005") == "Масло вершкове 73%"
+    assert _tidy("Борошно пшеничне в/г,фасоване") == "Борошно пшеничне вищого ґатунку"
+    assert _tidy("Молоко ДСТУ 2,5% жиру") == "Молоко 2,5% жиру"
+    assert _tidy("Молоко 2,5%") == "Молоко 2,5%"
+
+
+def test_general_title_is_a_doubt():
+    assert is_general_title("Продукти харчування", "хек морожений")
+    assert not is_general_title("Риба: хек, минтай", "Хек морожений")
+    assert not is_general_title("", "Хек")
+    assert not is_general_title("Фруктові та овочеві соки", "сік")
+    assert not is_general_title("Закупівля цукру", "Цукор")
+
+
+def test_places_hold_only_what_search_needs():
+    data = {"buyers": [["Ліцей", "Одеська область", 5, 1, [[0, 50.0, "2026-12-01", "UA-1"]], "12345678"]]}
+    assert buyers_mod.places(data) == {"places": [["Ліцей", "Одеська область", 1, "12345678"]]}

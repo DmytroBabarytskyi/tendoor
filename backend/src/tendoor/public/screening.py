@@ -17,6 +17,8 @@ _MILITARY = re.compile(
     r"|безпеки життєдіяльн|криміналістичн|виховн\w* колон|корпоративн\w* безпек|defen[cs]e|машпроект"
     r"|госпітал|шпитал|спеціальн\w* призначен|державн\w* управлін\w* справами"
     r"|атомн\w* електро|\b(?:аес|гес|тес|тец)\b|енергоатом|гідроенерго|укренерго|електростанц"
+    r"|виправн\w* центр|посилен\w* \w+ та фізичн|центраеро|повітрян\w* рух|радіоактивн\w* відход"
+    r"|теплов\w* мереж|національн\w* спротив|незаконно перебува|тимчасов\w* перебуван\w* інозем"
     r"|теплов\w* електр|теплоелектр|енерго\b|газвидобу|укрнафт|нафтогаз|укртрансгаз|газорозподіл",
     re.IGNORECASE,
 )
@@ -26,8 +28,10 @@ _PERSONAL = re.compile(
     r"|[А-ЯІЇЄҐ][а-яіїєґ'’]+\s+[А-ЯІЇЄҐ]\.\s?[А-ЯІЇЄҐ]\."  # Прізвище І. П.
     r"|\b[А-ЯІЇЄҐ][А-ЯІЇЄҐа-яіїєґ'’]+(?:ович|ОВИЧ)(?:|[ауі]|ем|[АУІ]|ЕМ)\b"
     r"|\b[А-ЯІЇЄҐ][А-ЯІЇЄҐа-яіїєґ'’]+(?:[ії]вн(?:[аиіу]|ою)|[ІЇ]ВН(?:[АИІУ]|ОЮ))\b"  # по батькові
-    r"|\bФОП\b"
+    r"|(?i:\bфоп\b|фізичн\w* особ\w*\s?[-–]\s?підприєм|\b(?:рнокпп|іпн)\b)|^\s*\d{10}\s*$"
 )
+# латинські літери-двійники в українських словах («УКPНАФТА») не повинні обходити перевірки
+LATIN = str.maketrans("aceiopxyhkbmtACEIOPXYHKBMT", "асеіорхунквмтАСЕІОРХУНКВМТ")
 # у назвах закладів імена («ліцей імені Т. Г. Шевченка») — норма, приватна особа тут лише підприємець
 _PRIVATE_BUYER = re.compile(r"\bФОП\b|фізичн\w* особ", re.IGNORECASE)
 
@@ -40,12 +44,21 @@ def clean_text(text: str) -> str:
     return " ".join("".join(c if unicodedata.category(c)[0] != "C" else " " for c in text).split())
 
 
+def _found(pattern: re.Pattern, text: str) -> bool:
+    # і сам текст: частина правил шукає англійські слова
+    return bool(pattern.search(text) or pattern.search(text.translate(LATIN)))
+
+
 def is_military(entity: str, kind: str | None = None, description: str = "") -> bool:
-    return kind == "defense" or bool(_MILITARY.search(entity) or _MILITARY.search(description))
+    return kind == "defense" or _found(_MILITARY, entity) or _found(_MILITARY, description)
 
 
-# лікарні прифронтових областей: обсяги харчування натякають на кількість поранених
-_FRONTLINE = ("Донецьк", "Запорізьк", "Луганськ", "Харківськ", "Херсонськ")
+# лікарні прифронтових територій: обсяги харчування натякають на кількість поранених
+_FRONTLINE = re.compile(r"\b(?:донец|запорі|луган|харків|херсон)", re.IGNORECASE)
+_FRONTLINE_TOWN = re.compile(
+    r"\b(?:нікопол|марган|очаків|білопіл|ворожб|шостк|глухів|краснопіл|великописар|середино-?буд)",
+    re.IGNORECASE,
+)
 _HOSPITAL = re.compile(
     r"лікарн|медич|медико|\bцрл\b|\bкнп\b|некомерційн\w* підприємств|поліклін|диспансер|онколог"
     r"|перинат|пологов|психіатр|служб\w* крові|центр\w* крові|охорони здоров",
@@ -54,11 +67,14 @@ _HOSPITAL = re.compile(
 
 
 def is_frontline_hospital(entity: str, region: str | None) -> bool:
-    return (region or "").startswith(_FRONTLINE) and bool(_HOSPITAL.search(entity))
+    if not _found(_HOSPITAL, entity):
+        return False
+    # без області не знаємо, чи далеко до фронту: не показуємо
+    return not region or bool(_FRONTLINE.search(region)) or _found(_FRONTLINE_TOWN, entity)
 
 
 def is_private_buyer(entity: str) -> bool:
-    return bool(_PRIVATE_BUYER.search(entity))
+    return _found(_PRIVATE_BUYER, entity)
 
 
 def has_personal_data(text: str) -> bool:

@@ -5,7 +5,14 @@ import re
 import numpy as np
 import pandas as pd
 
-from tendoor.public.comparable import FORMS, MIN_ENTITIES, PACK_CLASSES, is_specific, price_range
+from tendoor.public.comparable import (
+    FORMS,
+    MIN_ENTITIES,
+    PACK_CLASSES,
+    is_local_price,
+    is_specific,
+    price_range,
+)
 from tendoor.public.insight import buyer_prices, histogram, quantiles
 
 TREND_DAYS = 30
@@ -29,9 +36,20 @@ _LATIN = str.maketrans("aceiopxyACEIOPXYBHKMT", "асеіорхуАСЕІОРХ�
 _FORM = re.compile(r"[\s,(]*\b(?:вагов(?:ий|а|е|і)|фасован(?:ий|а|е|і)|на вагу)\b\)?", re.IGNORECASE)
 
 
+# номер стандарту вказав не кожен замовник групи
+_STANDARD = re.compile(r"[\s,(]*\b[дг]сту?\b\s*(?:\d{2,}[\d.:-]*(?!\d*\s*%))?\)?", re.IGNORECASE)
+_SHORT = (
+    (re.compile(r"\bв/[гґ]\b\.?", re.IGNORECASE), "вищого ґатунку"),
+    (re.compile(r"\bс/с\b\.?", re.IGNORECASE), "слабосолений"),
+)
+
+
 def _tidy(description: str) -> str:
-    text = _FORM.sub("", _PACK.sub(" ", _CODE.sub(" ", description)))
-    text = " ".join(text.split()).replace(" ,", ",").strip(" .,:;–-")
+    text = _FORM.sub("", _PACK.sub(" ", _STANDARD.sub(" ", _CODE.sub(" ", description))))
+    for short, full in _SHORT:
+        text = short.sub(full, text)
+    text = re.sub(r"(?<!\d),(?=\S)|,(?=[^\s\d])", ", ", text)
+    text = " ".join(text.split()).replace(" ,", ",").strip(" .,:;/–-")
     if ")" in text and "(" not in text:
         text = text.replace(")", "").strip()
     return re.sub(r"\w*[а-яіїєґ]\w*", lambda m: m[0].translate(_LATIN), text, flags=re.IGNORECASE)
@@ -66,12 +84,16 @@ def comparable_groups(items: pd.DataFrame) -> pd.DataFrame:
     return df[df["description"].map(is_specific).astype(bool)]
 
 
+def _usual(group: pd.DataFrame) -> tuple[float, float, float] | None:
+    return None if group["entity"].nunique() < MIN_ENTITIES or is_local_price(group) else price_range(group)
+
+
 def priced_groups(items: pd.DataFrame):
     """(назва, одиниця, чи з ПДВ, позиції, (низ, медіана, верх)) для товарів зі стійкою звичайною ціною."""
     df = comparable_groups(items)
     names = {p: product_name(p, g) for p, g in df.groupby("product")[["description", "entity"]]}
     for (product, unit, vat), g in df.groupby(["product", "unit", "vat_included"]):
-        found = price_range(g) if g["entity"].nunique() >= MIN_ENTITIES else None
+        found = _usual(g)
         if found is not None:
             yield names[product], unit, vat == "True", g, tuple(float(p) for p in found)
 
@@ -93,7 +115,7 @@ def typical_prices(items: pd.DataFrame) -> list[dict]:
     products: dict[str, list[dict]] = {}
     for (product, unit, vat), g in df.groupby(keys):
         buyers = int(g["entity"].nunique())
-        found = price_range(g) if buyers >= MIN_ENTITIES else None
+        found = _usual(g)
         if found is None:
             continue
         low, median, high = (round(float(p), 2) for p in found)

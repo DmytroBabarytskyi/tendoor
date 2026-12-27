@@ -4,43 +4,38 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { date, int, money, unitShort } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { buyerHash, buyerLines, findBuyer, indexBuyers, officeQuery, isBuyerData, searchBuyers, type Buyer, type BuyerData, type Level, type Line } from './buyers'
+import { buyerHash, buyerLines, findBuyer, indexBuyers, isBuyerData, isPlaces, searchBuyers, suggest, type Buyer, type BuyerData, type Level, type Line } from './buyers'
 import { SITE } from './config'
 import { actionClass } from './CopyButton'
+import { useFile } from './load'
 import { LoadFailed } from './LoadFailed'
 import { plural, prozorroUrl, times, type Anomaly } from './data'
 import { announceScreen } from './screen'
 
 const PAGE = 20
-const link = 'text-primary underline-offset-4 hover:underline'
+const link = 'text-primary underline underline-offset-4'
 const NOTHING = { found: [], elsewhere: false }
 
 /** Усі порівнювані ціни одного закладу. Дані великі, тож завантажуються лише тут. */
 export default function BuyerPrices({ anomalies, days, selected }: { anomalies: Anomaly[]; days: number; selected?: string }) {
-  const [data, setData] = useState<BuyerData | null>(null)
-  const [failed, setFailed] = useState(false)
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(PAGE)
 
-  useEffect(() => {
-    fetch('./buyers.json', { cache: 'no-cache' })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d) => (isBuyerData(d) ? setData(d) : Promise.reject(new Error('buyers.json'))))
-      .catch(() => setFailed(true))
-  }, [])
-
   const search = useDeferredValue(query) // друк у полі не чекає на пошук
   const ready = search.trim().length > 1
-  const index = useMemo(() => (data && ready ? indexBuyers(data.buyers) : []), [data, ready])
+  // спершу малий перелік для пошуку; ціни – коли шукають, щоб картка відкрилася одразу
+  const list = useFile('./places.json', isPlaces, !selected)
+  const { data, failed } = useFile('./buyers.json', isBuyerData, Boolean(selected) || (ready && Boolean(list.data)))
+  const index = useMemo(() => (list.data && ready ? indexBuyers(list.data.places) : []), [list.data, ready])
   const { found, elsewhere } = useMemo(() => (ready ? searchBuyers(index, search) : NOTHING), [index, search, ready])
   // продукти для школи часто купує відділ освіти: пропонуємо його, лише якщо він тут є
-  const office = useMemo(() => {
-    const q = ready && (elsewhere || !found.length) ? officeQuery(search) : ''
-    return q && q !== search.trim() && searchBuyers(index, q).found.length ? q : ''
-  }, [index, search, ready, elsewhere, found])
+  const { office, town } = useMemo(
+    () => (ready && index.length && (elsewhere || !found.length) ? suggest(index, search) : { office: '', town: '' }),
+    [index, search, ready, elsewhere, found],
+  )
   const buyer = selected && data ? findBuyer(data.buyers, selected) : undefined
 
-  if (failed) return <LoadFailed />
+  if (selected ? failed : list.failed) return <LoadFailed />
   if (selected && !data)
     return (
       <p className="p-6 text-muted-foreground" role="status">
@@ -69,7 +64,7 @@ export default function BuyerPrices({ anomalies, days, selected }: { anomalies: 
       </label>
       {selected && <p className="mt-4 text-sm">За останні {days} днів порівнюваних закупівель цього закладу немає. Пошукайте інший.</p>}
       <p className="mt-3 text-sm text-muted-foreground" role="status">
-        {!ready ? 'Продукти для школи чи садочка часто купує відділ освіти громади. Не знайшли заклад – шукайте відділ освіти.' : !data ? 'Завантаження…' : `Знайдено: ${int(found.length)}`}
+        {!ready ? 'Продукти для школи чи садочка часто купує відділ освіти громади. Не знайшли заклад – шукайте відділ освіти.' : !list.data ? 'Завантаження…' : `Знайдено: ${int(found.length)}`}
       </p>
       {elsewhere && <p className="mt-3 rounded-lg border bg-card p-4">Саме в цьому місті такого закладу не знайшли. Ось схожі в області:</p>}
       {office && (
@@ -77,15 +72,20 @@ export default function BuyerPrices({ anomalies, days, selected }: { anomalies: 
           Можливо, продукти купує громада. Шукати «{office}»
         </Button>
       )}
-      {ready && data && found.length === 0 && (
+      {town && (
+        <Button variant="outline" className="mt-3 h-auto min-h-11 w-full whitespace-normal" onClick={() => setQuery(town)}>
+          Показати всі заклади: {town}
+        </Button>
+      )}
+      {ready && list.data && found.length === 0 && (
         <div className="mt-3 space-y-3 rounded-xl border bg-card p-6">
-          <p className="font-medium">Не знайшли такого закладу.</p>
+          <p className="font-medium">Закладу з такою назвою в закупівлях немає.</p>
           <p className="text-muted-foreground">
             Перевірте назву або введіть лише місто чи громаду. Продукти для школи чи садочка може купувати відділ освіти: спробуйте «відділ
             освіти» й назву громади.
           </p>
           <p className="text-muted-foreground">
-            Тут лише закупівлі продуктів за {days} днів. Військових, рятувальників і лікарні прифронтових областей не показуємо.
+            Тут лише закупівлі продуктів за {days} днів. Військових, рятувальників і лікарні прифронтових територій не показуємо.
           </p>
         </div>
       )}
@@ -93,12 +93,12 @@ export default function BuyerPrices({ anomalies, days, selected }: { anomalies: 
         <ul className="mt-3 overflow-hidden rounded-xl border bg-card">
           {found.slice(0, limit).map((b) => (
             <li key={b[0] + b[1]} className="border-b last:border-b-0">
-              <a href={buyerHash(b)} className="flex min-h-14 items-center gap-3 px-4 py-3 outline-none hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
+              <a href={buyerHash(b[0], b[1], b[3])} className="flex min-h-14 items-center gap-3 px-4 py-3 outline-none hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-3 font-medium break-words">{b[0]}</span>
                   <span className="mt-0.5 block text-sm text-muted-foreground tabular">
                     {b[1] && `${b[1]}. `}
-                    {b[4].length ? `Цін для порівняння: ${b[4].length}` : 'Порівняти поки нічого'}
+                    {b[2] ? `Цін для порівняння: ${b[2]}` : 'Порівняти поки нічого'}
                   </span>
                 </span>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
@@ -140,7 +140,7 @@ function Card({ buyer, data, days, anomalies }: { buyer: Buyer; data: BuyerData;
 
       {lines.length > 0 ? (
         <>
-          <h2 className="mt-5 font-medium">Ціни закладу порівняно з іншими</h2>
+          <h2 className="mt-5 font-semibold">Ціни закладу порівняно з іншими</h2>
           <dl className="mt-2 grid grid-cols-3 gap-2 text-center sm:gap-3">
             {LEVELS.map(([level, title]) => (
               <div key={level} className="flex flex-col-reverse rounded-xl border bg-card px-2 py-3">
@@ -221,7 +221,7 @@ function Group({ title, lines, open }: { title: string; lines: Line[]; open: boo
 
 function Actions({ buyer, counts }: { buyer: Buyer; counts: Record<Level, number> }) {
   const [copied, setCopied] = useState(false)
-  const url = `${location.origin}${location.pathname}${buyerHash(buyer)}`
+  const url = `${location.origin}${location.pathname}${buyerHash(buyer[0], buyer[1], buyer[5])}`
   const text = `Ціни на продукти: ${buyer[0]}. Звичайних – ${counts.usual}, вищих – ${counts.above}, нижчих – ${counts.below}. Вища ціна не є доказом порушення.`
   const mail = `mailto:${SITE.contactEmail}?subject=${encodeURIComponent('Tendoor: пояснення закладу')}&body=${encodeURIComponent(`Заклад: ${buyer[0]}\n${url}\n\n`)}`
   const share = () => {

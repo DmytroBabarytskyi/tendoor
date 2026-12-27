@@ -36,7 +36,34 @@ concurrency:
 permissions: {}
 
 jobs:
+  # окремо від даних: сотні сторонніх пакетів npm не повинні бачити ні ключа, ні сховища
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --ignore-scripts && npm test -- src/site && npm run build:site
+        working-directory: frontend
+      - uses: actions/upload-artifact@v7
+        with:
+          name: page
+          path: frontend/dist-site
+          retention-days: 1
+          if-no-files-found: error
+
   build:
+    needs: page
+    # сторінка не зібралася – дані однаково збираємо, а на сайті лишається попередня версія
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
     permissions:
@@ -88,17 +115,13 @@ jobs:
           BUDGET: ${{ github.event_name == 'push' && '0' || inputs.budget || '300' }}
         working-directory: backend
 
-      - uses: actions/setup-node@v7
-        if: ${{ !cancelled() }}
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Зібрати сторінку
+      - name: Взяти зібрану сторінку
         id: page
-        if: ${{ !cancelled() }}
-        run: npm ci --ignore-scripts && npm test -- src/site && npm run build:site
-        working-directory: frontend
+        if: ${{ !cancelled() && needs.page.result == 'success' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: page
+          path: frontend/dist-site
       - name: Проаналізувати дані
         id: data
         if: ${{ !cancelled() }}
