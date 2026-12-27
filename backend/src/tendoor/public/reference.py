@@ -33,7 +33,7 @@ _LATIN = str.maketrans("aceiopxyACEIOPXYBHKMT", "асеіорхуАСЕІОРХ�
 
 
 # у групі є і вагове, і фасоване: назва не має приписувати всім щось одне
-_FORM = re.compile(r"[\s,(]*\b(?:вагов(?:ий|а|е|і)|фасован(?:ий|а|е|і)|на вагу)\b\)?", re.IGNORECASE)
+_FORM = re.compile(r"[\s,(]*\b(?:вагов(?:ий|а|е|і)|фасован(?:ий|а|е|і)|фас|на вагу)\b\)?", re.IGNORECASE)
 
 
 # номер стандарту вказав не кожен замовник групи
@@ -41,6 +41,7 @@ _STANDARD = re.compile(r"[\s,(]*\b[дг]сту?\b\s*(?:\d{2,}[\d.:-]*(?!\d*\s*%)
 _SHORT = (
     (re.compile(r"\bв/[гґ]\b\.?", re.IGNORECASE), "вищого ґатунку"),
     (re.compile(r"\bс/с\b\.?", re.IGNORECASE), "слабосолений"),
+    (re.compile(r"\bп/е\b\.?", re.IGNORECASE), "у плівці"),
 )
 
 

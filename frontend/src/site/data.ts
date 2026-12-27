@@ -106,7 +106,7 @@ export const fold = (s: string) =>
 /** Слова запиту без закінчень: «молока» й «масла» мають знаходити «молоко» й «масло». */
 export const queryWords = (query: string) =>
   fold(query)
-    .split(/\s+/)
+    .split(/[\s,;()"«»]+/)
     .filter(Boolean)
     .map((w) => {
       if (w.length > 4) return w.replace(/(ого|ому|ів|[аеєиіїоуюяй]{1,2})$/, '')
@@ -129,6 +129,25 @@ const KITCHEN: [RegExp, RegExp][] = [
   [/^рисов/, /(^|[^\p{L}])рис(?!\p{L}{4})/u],
 ]
 
+/** Слова, які в довіднику не пишемо, бо вони нічого не уточнюють: «олія» – це й «олія соняшникова». */
+const IMPLIED: [RegExp, string][] = [
+  [/^олія/, 'соняшникова'],
+  [/^молоко/, 'коровяче питне'],
+  [/^масло/, 'вершкове'],
+  [/^борошно/, 'пшеничне'],
+  [/^горошок/, 'зелений'],
+  [/^какао/, 'порошок'],
+  [/^оцет/, 'столовий'],
+  [/кисломолочн/, 'творог'],
+  [/^філе/, 'мясо'],
+  [/хек/, 'риба'],
+  [/хек.*(тушка|обезголовл)/, 'тушка без голови обезголовлений'],
+]
+const productText = (p: Product) => {
+  const name = fold(p.name)
+  return [name, ...IMPLIED.filter(([re]) => re.test(name)).map(([, words]) => words)].join(' ')
+}
+
 /** Товари, у назві яких є всі слова запиту; ті, що починаються із запиту, – перші. */
 export function findProducts(products: Product[], query: string): Product[] {
   const words = queryWords(query)
@@ -139,11 +158,11 @@ export function findProducts(products: Product[], query: string): Product[] {
       return (name: string) => (kitchen ? name.search(kitchen) : name.indexOf(w))
     })
     const starts = (p: Product) => {
-      const name = fold(p.name)
+      const name = productText(p)
       const at = places[0](name)
       return at === 0 ? 0 : name[at] === ' ' || name[at - 1] === ' ' ? 1 : 2
     }
-    return products.filter((p) => places.every((at) => at(fold(p.name)) >= 0)).sort((a, b) => starts(a) - starts(b))
+    return products.filter((p) => places.every((at) => at(productText(p)) >= 0)).sort((a, b) => starts(a) - starts(b))
   }
   const found = search(words)
   // «масло 82,5%»: такої жирності в довіднику немає, але масло є

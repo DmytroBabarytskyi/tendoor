@@ -21,14 +21,16 @@ export const CheckIntro = () => (
 
 /** Перевірка власної ціни: спершу вибір продукту, потім форма. Замовників тут не названо. */
 export default function TypicalPrices({ products, period, selected, variant }: { products: Product[]; period: Pick<SiteData, 'from' | 'to'>; selected?: string; variant?: string }) {
-  const [query, setQuery] = useState('')
+  const [typed, setTyped] = useState<string>()
   const [limit, setLimit] = useState(FIRST)
+  const product = products.find((p) => p.name === selected)
+  // посилання на товар, який перейменовано чи прибрано: одразу показуємо схожі
+  const query = typed ?? (product ? '' : (selected ?? ''))
   const { text, pack } = useMemo(() => splitPack(query), [query])
   const found = useMemo(() => findProducts(products, text), [products, text])
   const visible = found.slice(0, limit)
   // з кількох варіантів назви новачкові підкажемо той, за яким порівняння найнадійніше
   const most = text && found.length > 2 ? Math.max(...found.map((p) => mainPrice(p).buyers)) : 0
-  const product = products.find((p) => p.name === selected)
 
   if (product) return <PriceCheck key={product.name + variant} product={product} period={period} initial={pack} variant={variant} />
 
@@ -42,14 +44,14 @@ export default function TypicalPrices({ products, period, selected, variant }: {
           type="search"
           value={query}
           onChange={(e) => {
-            setQuery(e.target.value)
+            setTyped(e.target.value)
             setLimit(FIRST)
           }}
           placeholder="Наприклад, масло"
           className="h-14 border-foreground/50 bg-card pl-12 text-lg md:text-lg"
         />
       </label>
-      {selected && <p className="mt-4 text-sm">Цього продукту вже немає в списку. Знайдіть схожий.</p>}
+      {selected && typed === undefined && <p className="mt-4 text-sm">Такої назви в списку вже немає. {visible.length ? 'Ось схожі продукти.' : 'Знайдіть схожий.'}</p>}
       {visible.length > 0 && FRESH.test(text) && <p className="mt-4 text-sm">{NO_FRESH}</p>}
       <div className="mt-4 overflow-hidden rounded-xl border bg-card">
         {visible.length ? (
@@ -63,7 +65,7 @@ export default function TypicalPrices({ products, period, selected, variant }: {
                       <span className="font-medium break-words">{p.name}</span>
                       <span className="block text-sm text-muted-foreground tabular">
                         {v.buyers === most && <strong className="font-medium text-foreground">Найчастіше купують. </strong>}
-                        {v.vat ? 'з ПДВ' : 'без ПДВ'}, {v.buyers} {plural(v.buyers, 'замовник', 'замовники', 'замовників')}
+                        {v.vat ? 'з\u00a0ПДВ' : 'без\u00a0ПДВ'}, {v.buyers} {plural(v.buyers, 'замовник', 'замовники', 'замовників')}
                       </span>
                     </span>
                     <span className="shrink-0 text-right text-muted-foreground tabular">
