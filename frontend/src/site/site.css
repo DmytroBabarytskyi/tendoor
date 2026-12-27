@@ -1,2 +1,4 @@
 @import "../index.css";
 @source "../";
+/* сторінки з цінами для пошуковиків пише бекенд */
+@source "../../../backend/src/tendoor/public/pages.py";

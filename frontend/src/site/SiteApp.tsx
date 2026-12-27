@@ -416,6 +416,9 @@ function Footer() {
         <div className="max-w-sm">
           <p>Незалежний некомерційний проєкт. Не пов’язаний із Prozorro чи державними органами.</p>
           <p className="flex flex-wrap gap-x-6">
+            <a href="./tsiny/" className={cn(link, 'inline-flex min-h-11 items-center')}>
+              Ціни на всі продукти
+            </a>
             <a href="#fix" className={cn(link, 'inline-flex min-h-11 items-center')}>
               Повідомити про неточність
             </a>

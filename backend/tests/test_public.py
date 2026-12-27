@@ -1,5 +1,6 @@
 import json
 from datetime import UTC, date, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
@@ -17,6 +18,7 @@ from tendoor.public.buyers import finish
 from tendoor.public.collect import collect, tender_rows
 from tendoor.public.comparable import is_average, is_specific, keywords, likely_variant, per_pack_ratio
 from tendoor.public.moderation import Moderation
+from tendoor.public.pages import TOPICS, by_topic, write_pages
 from tendoor.public.reference import _trend, typical_prices
 from tendoor.public.screening import clean_text, has_personal_data, is_frontline_hospital, is_military
 from tendoor.public.store import Store
@@ -823,3 +825,75 @@ async def test_day_with_food_tenders_but_no_items_is_not_accepted(monkeypatch):
     monkeypatch.setattr(collect_mod, "tender_rows", lambda *_: [])
     with pytest.raises(collect_mod.DayFailedError):
         await collect_mod.collect_day(Client(), DAY, ["15"])
+
+
+SITE_INDEX = Path(__file__).parents[2] / "frontend/site/index.html"
+
+
+def product(name, median=100.0, buyers=10, **over) -> dict:
+    price = {"unit": "KGM", "vat": False, "low": 90.0, "median": median, "high": 1234.5, "buyers": buyers}
+    return {"name": name, "prices": [price | {"trend": None} | over]}
+
+
+def write_site(tmp_path, *products) -> dict[str, str]:
+    (tmp_path / "index.html").write_text(SITE_INDEX.read_text(encoding="utf-8"), encoding="utf-8")
+    write_pages({"typical": list(products), "from": "2026-10-27", "to": "2026-12-25"}, tmp_path)
+    return {
+        p.relative_to(tmp_path).as_posix(): p.read_text(encoding="utf-8")
+        for p in tmp_path.rglob("*")
+        if p.is_file()
+    }
+
+
+def test_pages_group_varieties_under_one_address(tmp_path):
+    files = write_site(
+        tmp_path,
+        product("Масло солодковершкове 73%", 408.41, 36),
+        product("Масло вершкове", 435.5, 413, trend=[430.0, 435.5]),
+        product("Кутя"),
+    )
+    page = files["tsiny/maslo-vershkove.html"]
+    assert "435,5 грн/кг" in page and "1\u00a0234,5" in page and "413 замовників" in page
+    assert page.index("435,5") < page.index("408,41")
+    assert "Попередні 30 днів: 430 грн" in page
+    assert 'href="../#p=%D0%9C%D0%B0%D1%81%D0%BB%D0%BE%20' in page
+    url = "https://dmytrobabarytskyi.github.io/tendoor/tsiny/maslo-vershkove.html"
+    assert f'<link rel="canonical" href="{url}"' in page and f"<loc>{url}</loc>" in files["sitemap.xml"]
+    # без програми, але з темою й піктограмою сайту; шляхи – на рівень вище
+    assert 'type="module"' not in page and "tendoor-theme" in page and 'href="../favicon.svg' in page
+    assert "Кутя" in files["tsiny/index.html"] and "maslo-vershkove.html" in files["tsiny/index.html"]
+    assert "404" not in files["sitemap.xml"]
+    assert "noindex" in files["404.html"] and "canonical" not in files["404.html"]
+
+
+def test_pages_escape_descriptions(tmp_path):
+    files = write_site(tmp_path, product('Масло <script>alert("x")</script>'))
+    assert "<script>alert" not in files["tsiny/maslo-vershkove.html"]
+
+
+def test_page_topics_are_unique_and_match_what_they_name():
+    assert len({slug for slug, *_ in TOPICS}) == len(TOPICS)
+    names = {
+        "Крупа пшенична булгур": "bulhur",
+        "Вафлі Артек": "pechyvo",
+        "Печиво вівсяне": "pechyvo",
+        "Крупа вівсяна": "vivsianka",
+        "Суміш сухофруктів": "sukhofrukty",
+        "Молоко згущене": "",
+        "Ванільний цукор, до 30 г/мл": "",
+        "Барбарис": "",
+        "Філе оселедця": "oseledets",
+        "М'ясо куряче філе": "kuriache-file",
+        "Горошок зелений": "horoshok",
+        "Маргарин": "marharyn",
+    }
+    found = {p["name"]: slug for slug, group in by_topic([product(n) for n in names]).items() for p in group}
+    assert found == names
+
+
+def test_page_of_different_goods_names_no_common_price(tmp_path):
+    files = write_site(tmp_path, product("Родзинки", 230, 100), product("Курага", 294.66, 34))
+    page = files["tsiny/sukhofrukty.html"]
+    assert "Звичайні ціни: Родзинки – 230 грн/кг; Курага – 294,66 грн/кг." in page
+    assert "Звичайна ціна – <strong" not in page
+    assert "230–294,66" in files["tsiny/index.html"]

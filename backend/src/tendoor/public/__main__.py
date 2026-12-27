@@ -2,6 +2,8 @@
 
 python -m tendoor.public collect --store DIR [--budget-min 30]   # зібрати доби, яких бракує
 python -m tendoor.public build   --store DIR --out data.json     # дані сайту, buyers.json, tendoor.xlsx
+
+Якщо поруч із data.json лежить зібрана сторінка (index.html), додає ще сторінки з цінами для пошуковиків.
 """
 
 import argparse
@@ -11,7 +13,7 @@ import logging
 from pathlib import Path
 
 from tendoor.infra.prozorro import ProzorroClient
-from tendoor.public import build, buyers, collect, table, verify
+from tendoor.public import build, buyers, collect, pages, table, verify
 from tendoor.public.store import Store
 
 
@@ -56,6 +58,8 @@ def main() -> None:
         build.write(found_buyers, args.out.with_name("buyers.json"))
         build.write(data, args.out)
         table.write_table(data, args.out.with_name("tendoor.xlsx"))
+        if args.out.with_name("index.html").exists():
+            logging.info("Сторінок із цінами: %s", pages.write_pages(data, args.out.parent))
         if args.evidence:
             build.write(build.compact(evidence), args.evidence)
         logging.info(
