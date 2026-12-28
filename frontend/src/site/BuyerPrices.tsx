@@ -60,7 +60,7 @@ export default function BuyerPrices({ anomalies, days, selected }: { anomalies: 
         <Lead>Знайдіть школу, садочок чи лікарню й порівняйте їхні ціни на продукти зі звичайними.</Lead>
         <label className="relative mt-6 block max-w-2xl">
           <span className="sr-only">Назва закладу й місто</span>
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-[#6b6257]" />
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="search"
             value={query}
@@ -69,7 +69,7 @@ export default function BuyerPrices({ anomalies, days, selected }: { anomalies: 
               setLimit(PAGE)
             }}
             placeholder="Наприклад, ліцей Полтава"
-            className="h-14 border-transparent bg-[#fffdf9] pl-12 text-lg text-[#2a241d] [color-scheme:light] placeholder:text-[#6b6257] md:text-lg dark:bg-[#fffdf9]"
+            className="h-14 border-foreground/50 bg-card pl-12 text-lg md:text-lg"
           />
         </label>
       </Stage>
@@ -130,9 +130,9 @@ export default function BuyerPrices({ anomalies, days, selected }: { anomalies: 
 }
 
 const LEVELS: [Level, string, string][] = [
-  ['usual', 'звичайних', 'bg-bar'],
+  ['usual', 'звичайних', 'bg-foreground/70'],
   ['above', 'вищих', 'bg-primary'],
-  ['below', 'нижчих', 'bg-foreground/40'],
+  ['below', 'нижчих', 'bg-foreground/30'],
 ]
 
 function Card({ buyer, data, days, anomalies }: { buyer: Buyer; data: BuyerData; days: number; anomalies: Anomaly[] }) {

@@ -6,9 +6,9 @@ import { cn } from '@/lib/utils'
 export const WRAP = 'mx-auto w-full max-w-6xl px-4 sm:px-6'
 export const TITLE = 'text-[2rem] leading-[1.12] font-semibold text-balance sm:text-5xl'
 
-/** Темна смуга з заголовком екрана: продовжує шапку. */
+/** Заголовок екрана на всю ширину, відділений лінією від вмісту. */
 export const Stage = ({ children, className }: { children: ReactNode; className?: string }) => (
-  <section className="stage print:bg-transparent print:text-black">
+  <section className="border-b">
     <div className={cn(WRAP, 'pt-6 pb-8 sm:pt-10 sm:pb-12', className)}>{children}</div>
   </section>
 )

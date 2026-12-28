@@ -152,7 +152,7 @@ def _spark(v: dict) -> str:
 
 def _stage(*parts: str) -> str:
     inner = f'<div class="{WRAP} pt-6 pb-8 sm:pt-10 sm:pb-12">{"".join(parts)}</div>'
-    return f'<section class="stage">{inner}</section>'
+    return f'<section class="border-b">{inner}</section>'
 
 
 def _body(*parts: str) -> str:
@@ -307,7 +307,7 @@ def _frame(body: str, home: str) -> str:
     )
     return (
         '<div class="flex min-h-dvh flex-col">'
-        f'<header class="stage border-b print:hidden"><div class="{WRAP} flex flex-wrap items-center '
+        f'<header class="border-b print:hidden"><div class="{WRAP} flex flex-wrap items-center '
         'justify-between gap-x-6 pt-3 sm:items-stretch sm:pt-0">'
         '<a class="flex min-h-11 items-center gap-2.5 max-sm:mb-3 sm:py-4" '
         f'href="{home}" aria-label="Tendoor, на початок">'
@@ -316,7 +316,7 @@ def _frame(body: str, home: str) -> str:
         '<nav aria-label="Розділи" '
         'class="flex w-full justify-between gap-3 overflow-x-auto sm:w-auto sm:gap-7">'
         f'{nav}</nav></div></header><main class="flex-1">{body}</main>'
-        f'<footer class="stage print:hidden"><div class="{WRAP} flex flex-wrap justify-between gap-x-12 '
+        f'<footer class="border-t print:hidden"><div class="{WRAP} flex flex-wrap justify-between gap-x-12 '
         'gap-y-6 py-10 text-sm text-muted-foreground">'
         '<p class="max-w-xs">Незалежний некомерційний проєкт. Не пов’язаний із Prozorro чи державними '
         f'органами.</p><ul class="grid gap-x-8 sm:grid-cols-2">{links}</ul></div></footer></div>'

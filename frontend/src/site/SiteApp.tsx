@@ -141,7 +141,7 @@ function Header({ view }: { view: View }) {
     if (nav.current && tab) nav.current.scrollLeft = tab.offsetLeft - nav.current.offsetLeft - 16
   }, [view])
   return (
-    <header className="stage border-b print:hidden">
+    <header className="border-b print:hidden">
       <div className={cn(WRAP, 'flex flex-wrap items-center justify-between gap-x-6 pt-3 sm:items-stretch sm:pt-0')}>
         <a href="#check" className="flex items-center pb-3 sm:py-4" aria-label="Tendoor, на початок">
           <Logo subtitle={false} />
@@ -469,7 +469,7 @@ function About() {
 
 function Footer() {
   return (
-    <footer className="stage print:hidden">
+    <footer className="border-t print:hidden">
       <div className={cn(WRAP, 'grid gap-x-12 gap-y-8 py-10 text-sm text-muted-foreground md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.4fr)_auto]')}>
         <div>
           <Logo subtitle={false} className="text-foreground" />

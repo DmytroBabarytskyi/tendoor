@@ -81,7 +81,7 @@ export default function TypicalPrices({ products, period, selected, variant, chi
         search={
           <label className="relative block">
             <span className="sr-only">Що купуєте?</span>
-            <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-[#6b6257]" />
+            <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
               value={query}
@@ -91,7 +91,7 @@ export default function TypicalPrices({ products, period, selected, variant, chi
                 setLimit(FIRST)
               }}
               placeholder="Наприклад, масло"
-              className="h-14 border-transparent bg-[#fffdf9] pl-12 text-lg text-[#2a241d] [color-scheme:light] placeholder:text-[#6b6257] md:text-lg dark:bg-[#fffdf9]"
+              className="h-14 border-foreground/50 bg-card pl-12 text-lg md:text-lg"
             />
           </label>
         }
@@ -102,8 +102,8 @@ export default function TypicalPrices({ products, period, selected, variant, chi
         {visible.length > 0 && FRESH.test(text) && <p className="mb-4">{NO_FRESH}</p>}
         {visible.length > 0 ? (
           <>
-            <h2 className="text-xl font-semibold sm:text-2xl" role="status">
-              {text ? `Знайдено: ${found.length}` : 'Купують найчастіше'}
+            <h2 className="text-xl font-semibold sm:text-2xl">
+              <span role="status">{text ? `Знайдено: ${found.length}` : 'Купують найчастіше'}</span>
             </h2>
             <ul className="mt-3 grid gap-x-10 border-t lg:grid-cols-2" onPointerLeave={() => setPointed(undefined)}>
               {visible.map((p) => {

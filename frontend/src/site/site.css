@@ -41,49 +41,17 @@ summary:focus-visible {
   outline-offset: 3px;
 }
 
-/*
- * «Сцена»: темно-зелена смуга шапки, заголовків і підвалу. Перевизначає змінні теми, тож усе всередині
- * (посилання, графіки, кнопки) саме бере світлі кольори. Контраст тексту до тла – не менше 4,5:1.
- */
-/* стовпчики й смуги звичайних цін */
+/* стовпчики й смуги звичайних цін: приглушений колір тексту */
 :root {
-  --bar: #3d7566;
-  --chart-normal: #3d7566;
+  --bar: #857d74;
 }
 
 .dark {
-  --bar: #7fae9e;
-  --chart-normal: #7fae9e;
+  --bar: #8f887e;
 }
 
 @theme inline {
   --color-bar: var(--bar);
-}
-
-.stage {
-  --bar: #8dbbab;
-  --background: #14312b;
-  --foreground: #f5f0e6;
-  --card: #1c3f38;
-  --card-foreground: #f5f0e6;
-  --primary: #f0926c;
-  --primary-foreground: #14312b;
-  --muted: #1c3f38;
-  --muted-foreground: #afc3ba;
-  --accent: #245048;
-  --accent-foreground: #f5f0e6;
-  --border: #2d554c;
-  --ring: #f0926c;
-  background-color: var(--background);
-  color: var(--foreground);
-  border-color: var(--border);
-}
-
-.dark .stage {
-  --bar: #7fae9e;
-  --background: #122a25;
-  --card: #1a3933;
-  --border: #294a43;
 }
 
 /* стрілка показує, що рядок розкривається */
