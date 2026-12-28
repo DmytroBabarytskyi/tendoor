@@ -46,7 +46,7 @@ blind rounds, `human_check.py` builds the offline page for the human check, `hum
 agreement.
 
 Item records are taken from the public Prozorro API; they contain names of procuring entities (public
-organisations); e-mail addresses that occurred in item descriptions were removed from the cards. Annotation data are licensed under CC BY 4.0.
+organisations); e-mail addresses that occurred in item descriptions were removed from the cards. After annotation, the names of military and security bodies in 105 cards were replaced with "прихований замовник" (hidden buyer); labels and other fields are unchanged. Annotation data are licensed under CC BY 4.0.
 
 ## Experiments
 
