@@ -31,6 +31,7 @@ from tendoor.public.reference import _tidy, _trend, typical_prices
 from tendoor.public.screening import clean_text, has_personal_data, is_frontline_hospital, is_military
 from tendoor.public.store import Store
 from tendoor.public.table import write_table
+from tendoor.public.terms import MAIL
 from tendoor.public.verify import is_general_title, names_other_goods, verify
 from tendoor.services.normalization import clean_description
 
@@ -885,6 +886,18 @@ def test_pages_group_varieties_under_one_address(tmp_path):
     # графік у рядку: три непорожні стовпчики й риска звичайної ціни; стилі в атрибутах заборонила б CSP
     assert page.count("V28z") == 6 and "nan" not in page and "style=" not in page
     assert "noindex" in files["404.html"] and "canonical" not in files["404.html"]
+
+
+def test_terms_page_is_linked_everywhere(tmp_path):
+    files = write_site(tmp_path, product("Масло вершкове"))
+    page = files["umovy.html"]
+    assert 'id="umovy"' in page and 'id="pryvatnist"' in page and "https://tendoor.com.ua/umovy.html" in page
+    assert "https://tendoor.com.ua/umovy.html" in files["sitemap.xml"]
+    assert 'href="./favicon.svg' in page and 'href="./#check"' in page
+    assert 'href="../umovy.html#pryvatnist"' in files["tsiny/maslo-vershkove.html"]
+    # адреса для звернень та сама, що й на решті сайту
+    config = SITE_INDEX.parents[1] / "src/site/config.ts"
+    assert f"contactEmail: '{MAIL}'" in config.read_text(encoding="utf-8")
 
 
 def test_pages_escape_descriptions(tmp_path):

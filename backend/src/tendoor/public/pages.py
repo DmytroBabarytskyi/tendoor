@@ -11,6 +11,8 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 from xml.sax.saxutils import escape as xml_escape
 
+from tendoor.public.terms import SECTIONS, SINCE
+
 DIR = "tsiny"
 UNITS = {"KGM": "кг", "LTR": "л"}
 
@@ -71,6 +73,7 @@ OTHER = "Інші продукти"
 # різні товари під однією назвою: спільної звичайної ціни в них немає, тож називаємо кілька
 MIXED = {"svynyna", "bulhur", "perlovka", "chai", "sukhofrukty", "pechyvo", "tsukerky", "spetsii"}
 
+TERMS = "umovy.html"
 WRAP = "mx-auto w-full max-w-6xl px-4 sm:px-6"
 LINK = "text-primary underline underline-offset-4"
 # той самий знак, що й Logo.tsx: бере кольори шапки
@@ -281,6 +284,27 @@ def _index_body(topics: list[tuple[str, str]], groups: dict[str, list[dict]], da
     ) + _body(_list(rows), other, _about(data))
 
 
+def _terms_body() -> str:
+    parts = []
+    for anchor, title, topics in SECTIONS:
+        items = "".join(
+            f'<div><h3 class="font-semibold">{name}</h3>'
+            + "".join(f'<p class="mt-1.5 text-muted-foreground">{p}</p>' for p in paragraphs)
+            + "</div>"
+            for name, paragraphs in topics
+        )
+        parts.append(
+            f'<section id="{anchor}" class="scroll-mt-6 not-first:mt-12">'
+            f'<h2 class="text-xl font-semibold sm:text-2xl">{title}</h2>'
+            f'<div class="mt-5 grid gap-x-10 gap-y-7 md:grid-cols-2">{items}</div></section>'
+        )
+    return _stage(
+        f'<h1 class="{H1}">Умови використання і приватність</h1>',
+        f'<p class="mt-3 max-w-2xl text-muted-foreground sm:text-lg">Коротко: сайт безкоштовний, '
+        f"порівняння – лише орієнтир, а даних про відвідувачів ми не збираємо. Діє з {SINCE}.</p>",
+    ) + _body("".join(parts).replace("<a href", f'<a class="{LINK}" href'))
+
+
 def _frame(body: str, home: str) -> str:
     tabs = [
         ("check", "Моя ціна"),
@@ -303,6 +327,8 @@ def _frame(body: str, home: str) -> str:
             ("#analysis", "Аналіз цін"),
             ("#fix", "Повідомити про неточність"),
             ("#full", "Повна версія"),
+            (TERMS, "Умови використання"),
+            (f"{TERMS}#pryvatnist", "Приватність"),
         ]
     )
     return (
@@ -408,6 +434,18 @@ def write_pages(data: dict, site: Path) -> int:
         home=home,
     )
     (site / "404.html").write_text(lost, encoding="utf-8")
+
+    urls.append(base + TERMS)
+    terms = _page(
+        template,
+        "Умови використання і приватність – Tendoor",
+        "Як можна користуватися Tendoor, що означають порівняння цін і чому ми не збираємо "
+        "даних про відвідувачів.",
+        _terms_body(),
+        url=urls[-1],
+        home="./",
+    )
+    (site / TERMS).write_text(terms, encoding="utf-8")
 
     entries = "".join(f"<url><loc>{xml_escape(u)}</loc><lastmod>{data['to']}</lastmod></url>" for u in urls)
     (site / "sitemap.xml").write_text(

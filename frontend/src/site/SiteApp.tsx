@@ -460,6 +460,11 @@ function About() {
             </p>
             <p>Листи використовуємо лише для розгляду звернення.</p>
             <p>Якщо в описі закупівлі є ваші персональні дані, напишіть нам, і ми їх приберемо.</p>
+            <p>
+              <a className={link} href="./umovy.html">
+                Умови використання й політика конфіденційності
+              </a>
+            </p>
           </Topic>
         </div>
       </Body>
@@ -481,6 +486,8 @@ function Footer() {
             ['#analysis', 'Аналіз цін'],
             ['#fix', 'Повідомити про неточність'],
             ['#full', 'Повна версія'],
+            ['./umovy.html', 'Умови використання'],
+            ['./umovy.html#pryvatnist', 'Приватність'],
           ].map(([href, title]) => (
             <li key={href}>
               <a href={href} className="inline-flex min-h-11 items-center text-foreground underline-offset-4 hover:underline">
