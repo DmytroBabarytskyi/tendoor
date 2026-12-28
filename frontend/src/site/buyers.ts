@@ -40,17 +40,34 @@ export const indexBuyers = (places: Place[]): Indexed[] => places.map((place) =>
 
 /**
  * Заклади, у назві чи області яких є всі слова запиту; спершу заклади названого міста, далі ті, де більше цін.
- * `elsewhere`: назване місто збіглося лише з назвою області, тож це заклади інших міст.
+ * `elsewhere`: назване місто збіглося лише з назвою області чи району, тож це заклади інших громад.
+ * `otherNumber`: закладу з таким номером у місті немає, тож показано заклади того самого виду з іншими номерами.
  */
-export function searchBuyers(index: Indexed[], query: string): { found: Place[]; elsewhere: boolean; inTown: boolean } {
+export function searchBuyers(index: Indexed[], query: string): Found {
+  const exact = byWords(index, query)
+  if (exact.found.length && !exact.elsewhere) return exact
+  const unnumbered = query.replace(/(?:№|#|\bN)?\s*\d+/gi, ' ')
+  if (unnumbered === query || !placeWords(unnumbered)) return exact
+  const similar = byWords(index, unnumbered)
+  return similar.inTown ? { ...similar, found: similar.found.slice(0, similar.local), otherNumber: true } : exact
+}
+
+type Found = { found: Place[]; /** скільки з них – не лише з тієї самої області */ local: number; elsewhere: boolean; inTown: boolean; otherNumber?: boolean }
+
+export const NOTHING: Found = { found: [], local: 0, elsewhere: false, inTown: false }
+
+function byWords(index: Indexed[], query: string): Found {
   const m = matcher(query)
-  if (!m) return { found: [], elsewhere: false, inTown: false }
-  const hits = index.filter((x) => m.test(x.text)).map(({ place, text }) => ({ place, town: m.inTown(text) }))
-  hits.sort((a, b) => Number(b.town) - Number(a.town) || b.place[2] - a.place[2])
+  if (!m) return NOTHING
+  // 2 – саме це місто чи громада, 1 – місцевість є в назві закладу, 0 – лише в назві області чи району
+  const near = (text: string) => (m.inTown(text) ? 2 : m.onlyNearby(text) ? 0 : 1)
+  const hits = index.filter((x) => m.test(x.text)).map(({ place, text }) => ({ place, near: near(text) }))
+  hits.sort((a, b) => b.near - a.near || b.place[2] - a.place[2])
   return {
     found: hits.map((h) => h.place),
-    inTown: hits.some((h) => h.town),
-    elsewhere: hits.length > 0 && !hits[0].town && hits.every((h) => m.namesPlaceIn(h.place[1])),
+    local: hits.filter((h) => h.near > 0).length,
+    inTown: hits[0]?.near === 2,
+    elsewhere: hits[0]?.near === 0,
   }
 }
 

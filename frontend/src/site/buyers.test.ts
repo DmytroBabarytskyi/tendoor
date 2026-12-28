@@ -103,7 +103,8 @@ it('пропонує відділ освіти того самого міста'
 
 it('попереджає, що знайдено заклади іншого міста', () => {
   const all = [buyer('Кременчуцький ліцей №5 Кременчуцької міської ради'), buyer('Ліцей №7 Полтавської міської ради')]
-  expect(find(all, 'школа 5 Полтава').elsewhere).toBe(true)
+  expect(find(all, 'ліцей 5 Кременчук').elsewhere).toBe(false)
+  expect(find(all.slice(0, 1), 'школа 5 Полтава').elsewhere).toBe(true)
   expect(find(all, 'школа 7 Полтава').elsewhere).toBe(false)
   expect(find(all, 'ліцей 5').elsewhere).toBe(false)
   expect(find(all, 'школа 5 полтавська область').elsewhere).toBe(false)
@@ -119,4 +120,31 @@ it('картка закладу не повторює ту саму ціну й 
     [90, 42, 'above', false, 'other'],
     [41, 40, 'usual', false, undefined],
   ])
+})
+
+it('садок не плутає з охороною здоров’я', () => {
+  expect(find([buyer("Департамент охорони здоров'я Київської міської ради", 'м. Київ'), buyer('ЗДО №3 Київської міської ради', 'м. Київ')], 'Київ садочок').found.map((b) => b[0])).toEqual(['ЗДО №3 Київської міської ради'])
+})
+
+it('громада району – це ще не саме місто', () => {
+  const all = [buyer('Відділ освіти Згурівської селищної ради Броварського району', 'Київська область', 9)]
+  expect(find(all, 'відділ освіти Бровари').elsewhere).toBe(true)
+  const own = buyer('Управління освіти Броварської міської ради Броварського району', 'Київська область', 0)
+  expect(find([...all, own], 'відділ освіти Бровари')).toMatchObject({ elsewhere: false, inTown: true })
+  expect(find([...all, own], 'відділ освіти Бровари').found[0]).toBe(own)
+})
+
+it('заклад самого міста – перед закладами області', () => {
+  const own = buyer('Вінницька початкова школа №5', 'Вінницька область', 0)
+  expect(find([buyer('Жмеринський ліцей №5', 'Вінницька область', 5), own], 'школа 5 Вінниця').found[0]).toBe(own)
+})
+
+it('немає такого номера – показує інші школи міста', () => {
+  const all = [buyer('Ліцей №80 Львівської міської ради', 'Львівська область'), buyer('Ліцей №1 Стрийської міської ради', 'Львівська область', 5)]
+  for (const q of ['школа 1 Львів', 'школа №1 м. Львів']) expect(find(all, q)).toMatchObject({ otherNumber: true, inTown: true, found: [all[0]] })
+  expect(find(all, 'школа 80 Львів').otherNumber).toBeUndefined()
+  expect(find(all, 'школа 7').found).toEqual([])
+  const kyiv = buyer('Ліцей «Домінанта» Дніпровського району м.Києва', 'Київська область')
+  expect(find([kyiv], 'школа Київ')).toMatchObject({ found: [kyiv], inTown: true })
+  expect(find(all.slice(1), 'ліцей 1 Львів').elsewhere).toBe(true)
 })

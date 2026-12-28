@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { SITE } from './config'
 import { buyerHash } from './buyers'
 import CopyButton, { actionClass } from './CopyButton'
-import { citation, explanations, prozorroUrl, times, type Anomaly } from './data'
+import { citation, explanations, plural, prozorroUrl, times, type Anomaly } from './data'
 import PriceChart from './PriceChart'
 import PriceRuler from './PriceRuler'
 import Reasons from './Reasons'
@@ -41,7 +41,7 @@ export default function AnomalyRow({ a, open, onToggle }: { a: Anomaly; open: bo
               <span className="font-medium text-primary">{times(a.ratio)} вище</span>
             </span>
             <PriceRuler low={a.low} median={a.median} high={a.high} price={a.price} marked className="mt-1.5" />
-            <span className="mt-1 block text-sm text-muted-foreground">звичайна ціна {money(a.median)} грн</span>
+            <span className="mt-1 block text-sm text-muted-foreground">звичайна {money(a.median)} грн, {int(a.compared)} {plural(a.compared, 'замовник', 'замовники', 'замовників')}</span>
           </span>
         </span>
         <ChevronDown className={cn('mt-1.5 size-5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />

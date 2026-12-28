@@ -72,6 +72,7 @@ function forms(w: string): string[] {
     w.replace(/ь?к$/, ''),
     w.replace(/ь$/, ''),
     w.replace(/нн$/, 'н'),
+    w.replace(/їв$/, 'єв'), // «м. Києва»
     w.replace(/[ео]в$/, 'ів').replace(/єв$/, 'їв'),
     w.replace(/([бвгґджзклмнпрстфхчшщ])ц$/, '$1ец'),
   ]
@@ -81,16 +82,20 @@ function forms(w: string): string[] {
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // без (?<!…): в iOS до 16.4 такий вираз ламає весь сайт
 const START = '(?:^|[^\\p{L}\\p{N}])'
+/** Скорочення – лише ціле слово, інакше «здо» знаходить «здоров’я». */
+const ABBR = new Set(['здо', 'днз', 'зош', 'нвк'])
 /** Збіг лише з початку слова: «школа» не має знаходити «дошкільний». */
-const startsWord = (parts: string[]) => new RegExp(`${START}(${parts.map(escape).join('|')})`, 'u')
+const startsWord = (parts: string[]) => new RegExp(`${START}(${parts.map((p) => escape(p) + (ABBR.has(p) ? '(?!\\p{L})' : '')).join('|')})`, 'u')
+
+const NOT_PLACE = [...OFFICE, ...SCHOOL, 'освіт', 'дошкільн', 'заклад']
 
 export type Matcher = {
   /** чи є в тексті всі слова запиту */
   test: (text: string) => boolean
   /** чи названо в тексті саме це місто чи громаду, а не лише область */
   inTown: (text: string) => boolean
-  /** чи є серед слів запиту назва місцевості з цієї області */
-  namesPlaceIn: (region: string) => boolean
+  /** чи місцевість із запиту є лише в назві області чи району, тобто заклад з іншої громади */
+  onlyNearby: (text: string) => boolean
 }
 
 /** Пошук за назвою закладу й місцевістю; тексти готує `searchText`. Порожній запит – undefined. */
@@ -106,16 +111,18 @@ export function matcher(query: string): Matcher | undefined {
     const w = stem(word)
     const same = SAME.find(([re]) => re.test(w))?.[1] ?? (office && OFFICE.some((o) => w.startsWith(o)) ? OFFICE : undefined)
     if (same) return startsWord(same)
-    if (!/ськ$|цьк$/.test(w)) places.push(...forms(w)) // «полтавська» – це вже про область
+    // «полтавська» – це вже про область, «ліцей» і «освіта» – не місцевість
+    if (!/ськ$|цьк$/.test(w) && !NOT_PLACE.some((o) => w.startsWith(o))) places.push(...forms(w))
     return startsWord(forms(w))
   })
   const names = places.map(escape).join('|')
   const town = names ? new RegExp(`${START}((${names})[\\p{L}-]* (міськ|селищн|сільськ)|(м|міста|місто|смт|с|села|селища) (${names}))`, 'u') : undefined
   const place = names ? startsWord(places) : undefined
+  const around = names ? new RegExp(`${START}(${names})[\\p{L}-]* (област|обласн\\p{L}* рад|район|р-н)`, 'gu') : undefined
   return {
     test: (t) => tests.every((re) => re.test(t)),
     inTown: (t) => town?.test(t) ?? false,
-    namesPlaceIn: (region) => place?.test(plain(region)) ?? false,
+    onlyNearby: (t) => Boolean(place && around && place.test(t) && !place.test(t.replace(around, ' '))),
   }
 }
 
@@ -123,7 +130,7 @@ export function matcher(query: string): Matcher | undefined {
 export const placeWords = (query: string) =>
   plain(query)
     .split(' ')
-    .filter((w) => w && !SERVICE.test(w) && !/\d/.test(w) && !/^освіт/.test(w) && ![...OFFICE, ...SCHOOL, 'дошкільн', 'заклад'].some((o) => w.startsWith(o)) && !SAME.some(([re]) => re.test(stem(w))))
+    .filter((w) => w && !SERVICE.test(w) && !/\d/.test(w) && !NOT_PLACE.some((o) => w.startsWith(o)) && !SAME.some(([re]) => re.test(stem(w))))
     .join(' ')
 
 export const searchText = (...parts: string[]) => plain(parts.join(' '))

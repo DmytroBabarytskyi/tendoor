@@ -23,7 +23,7 @@ export const CheckIntro = ({ search, chart }: { search?: ReactNode; chart?: Reac
       <Lead>Порівняйте ціну продукту з тим, скільки платять школи, садочки й лікарні за відкритими даними Prozorro.</Lead>
       <div className="mt-6 h-14">{search}</div>
     </div>
-    <div className="min-h-48 lg:min-h-80">{chart}</div>
+    {chart !== null && <div className="min-h-48 lg:min-h-80">{chart}</div>}
   </Stage>
 )
 
@@ -73,7 +73,8 @@ export default function TypicalPrices({ products, period, selected, variant, chi
 
   if (product) return <PriceCheck key={product.name + variant} product={product} period={period} initial={pack} variant={variant} />
 
-  const featured = pointed ?? (text ? found[0] : undefined) ?? products.find((p) => p.name === EXAMPLE) ?? products[0]
+  // нічого не знайшли – чужий графік поруч лише збиває
+  const featured = pointed ?? (text ? found[0] : (products.find((p) => p.name === EXAMPLE) ?? products[0]))
 
   return (
     <>
@@ -95,7 +96,7 @@ export default function TypicalPrices({ products, period, selected, variant, chi
             />
           </label>
         }
-        chart={featured && <Featured product={featured} />}
+        chart={featured ? <Featured product={featured} /> : null}
       />
       <Body>
         {selected && typed === undefined && <p className="mb-4">Цієї назви в списку немає. {visible.length ? 'Ось схожі продукти.' : 'Знайдіть схожий.'}</p>}
@@ -136,7 +137,25 @@ export default function TypicalPrices({ products, period, selected, variant, chi
             </ul>
           </>
         ) : (
-          <p className="rounded-xl border bg-card p-6 text-muted-foreground">Такого продукту не знайдено. Спробуйте одне коротке слово, наприклад «філе». {NO_FRESH}</p>
+          <div className="space-y-3 rounded-xl border bg-card p-6">
+            <p className="font-medium" role="status">
+              Продукту «{text}» у порівнянні немає.
+            </p>
+            <p className="text-muted-foreground">
+              Тут лише продукти, які за останні два місяці можна надійно порівняти. {NO_FRESH} Спробуйте одне коротке слово, наприклад «філе».
+            </p>
+            <p className="text-muted-foreground">
+              Інші джерела:{' '}
+              <a className="underline underline-offset-4" href="https://bi.prozorro.org/sense/app/d2a05d5b-1042-4302-afb7-8dc34042bbf5/overview" target="_blank" rel="noreferrer">
+                ціни в аналітиці BI Prozorro
+              </a>{' '}
+              і{' '}
+              <a className="underline underline-offset-4" href="https://index.minfin.com.ua/ua/markets/product-prices/" target="_blank" rel="noreferrer">
+                середні ціни в магазинах за даними Держстату
+              </a>
+              .
+            </p>
+          </div>
         )}
         {visible.length < found.length && (
           <Button variant="outline" className="mt-5 h-11 w-full sm:w-auto sm:px-8" onClick={() => setLimit(limit + MORE)}>

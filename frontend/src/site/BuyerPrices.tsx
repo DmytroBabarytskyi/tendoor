@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { date, int, money, unitShort } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { buyerHash, buyerLines, findBuyer, indexBuyers, isBuyerData, isPlaces, searchBuyers, suggest, type Buyer, type BuyerData, type Level, type Line } from './buyers'
+import { buyerHash, buyerLines, findBuyer, indexBuyers, isBuyerData, isPlaces, NOTHING, searchBuyers, suggest, type Buyer, type BuyerData, type Level, type Line } from './buyers'
 import { SITE } from './config'
 import { actionClass } from './CopyButton'
 import { useFile } from './load'
@@ -16,7 +16,6 @@ import { Back, Body, Lead, Stage, TITLE } from './Stage'
 
 const PAGE = 20
 const link = 'text-primary underline underline-offset-4'
-const NOTHING = { found: [], elsewhere: false }
 
 /** Усі порівнювані ціни одного закладу. Дані великі, тож завантажуються лише тут. */
 export default function BuyerPrices({ anomalies, selected }: { anomalies: Anomaly[]; selected?: string }) {
@@ -29,11 +28,11 @@ export default function BuyerPrices({ anomalies, selected }: { anomalies: Anomal
   const list = useFile('./places.json', isPlaces, !selected)
   const { data, failed } = useFile('./buyers.json', isBuyerData, Boolean(selected) || (ready && Boolean(list.data)))
   const index = useMemo(() => (list.data && ready ? indexBuyers(list.data.places) : []), [list.data, ready])
-  const { found, elsewhere } = useMemo(() => (ready ? searchBuyers(index, search) : NOTHING), [index, search, ready])
+  const { found, elsewhere, otherNumber } = useMemo(() => (ready ? searchBuyers(index, search) : NOTHING), [index, search, ready])
   // продукти для школи часто купує відділ освіти: пропонуємо його, лише якщо він тут є
   const { office, town } = useMemo(
-    () => (ready && index.length && (elsewhere || !found.length) ? suggest(index, search) : { office: '', town: '' }),
-    [index, search, ready, elsewhere, found],
+    () => (ready && index.length && (elsewhere || otherNumber || !found.length) ? suggest(index, search) : { office: '', town: '' }),
+    [index, search, ready, elsewhere, otherNumber, found],
   )
   const buyer = selected && data ? findBuyer(data.buyers, selected) : undefined
 
@@ -78,7 +77,8 @@ export default function BuyerPrices({ anomalies, selected }: { anomalies: Anomal
         <p className="text-muted-foreground" role="status">
           {!ready ? 'Продукти для школи чи садочка часто купує відділ освіти громади. Не знайшли заклад – шукайте відділ освіти.' : !list.data ? 'Завантаження…' : `Знайдено: ${int(found.length)}`}
         </p>
-        {elsewhere && <p className="mt-3 rounded-lg border bg-card p-4">Саме в цьому місті такого закладу не знайшли. Ось схожі в області:</p>}
+        {elsewhere && <p className="mt-3 rounded-lg border bg-card p-4">Саме в цій громаді такого закладу не знайшли. Ось схожі в районі чи області:</p>}
+        {otherNumber && <p className="mt-3 rounded-lg border bg-card p-4">Закладу з таким номером у закупівлях немає. Ось інші в цій громаді:</p>}
         {office && (
           <Button variant="outline" className="mt-3 h-auto min-h-11 w-full whitespace-normal" onClick={() => setQuery(office)}>
             Можливо, продукти купує громада. Шукати «{office}»
