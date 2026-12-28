@@ -85,12 +85,12 @@ export default function SiteApp() {
             <Freshness data={data} />
           </TypicalPrices>
         )}
-        {data && view === 'buyers' && <BuyerPrices anomalies={data.anomalies} days={data.days} selected={buyer} />}
+        {data && view === 'buyers' && <BuyerPrices anomalies={data.anomalies} selected={buyer} />}
         {data && view === 'analysis' && (
           <>
             <Stage>
               <h1 className={TITLE}>{LOADING.analysis}</h1>
-              <Lead>Кожна точка – закупівля. Оберіть продукт, область і період та подивіться, які ціни вибиваються.</Lead>
+              <Lead>Кожна точка – закупівля. Оберіть продукт, область і період та подивіться, які ціни відрізняються від звичайних.</Lead>
             </Stage>
             <Body className="pt-1 sm:pt-3">
               <ErrorBoundary key={visit} fallback={<LoadFailed />}>
@@ -198,7 +198,7 @@ function LinkedRecord({ data, id }: { data: SiteData; id: string }) {
     <Stage className="sm:pt-6">
       <Back href="#records">Усі вищі ціни</Back>
       <h1 className={cn(TITLE, 'mt-2')}>Цього запису вже немає</h1>
-      <Lead>Він старший за {data.days} днів, договір змінили або запис прибрано.</Lead>
+      <Lead>Можливо, він застарів, договір змінили або запис прибрали.</Lead>
     </Stage>
   )
 }
@@ -248,7 +248,7 @@ function Records({ data, initial }: { data: SiteData; initial: Filters }) {
       <Stage>
         <h1 className={TITLE}>{LOADING.records}</h1>
         <Lead>
-          Договори за {data.days} днів, де продукт коштує щонайменше в 1,5 раза дорожче, ніж в інших. Вища ціна не є доказом порушення: перш ніж
+          Договори за останні два місяці, де продукт коштує щонайменше в 1,5 раза дорожче, ніж в інших. Вища ціна не є доказом порушення: перш ніж
           робити висновки, перегляньте документи в Prozorro.
         </Lead>
       </Stage>
@@ -276,7 +276,7 @@ function Records({ data, initial }: { data: SiteData; initial: Filters }) {
           </select>
         </div>
         <details className="mt-1">
-          <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary">Ще фільтри{extra > 0 && ` (${extra})`}</summary>
+          <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary">Більше фільтрів{extra > 0 && ` (${extra})`}</summary>
           <div className="grid grid-cols-1 gap-3 pb-2 sm:grid-cols-[18rem_12rem]">
             <select aria-label="Продукти" value={filters.category} onChange={(e) => update({ category: e.target.value })} className={selectClass}>
               <option value="">Усі продукти</option>
@@ -287,9 +287,9 @@ function Records({ data, initial }: { data: SiteData; initial: Filters }) {
               ))}
             </select>
             <select aria-label="Період" value={filters.days} onChange={(e) => update({ days: Number(e.target.value) })} className={selectClass}>
-              <option value={0}>Усі {data.days} днів</option>
-              <option value={30}>Останні 30 днів</option>
-              <option value={7}>Останні 7 днів</option>
+              <option value={0}>За весь період</option>
+              <option value={30}>За 30 днів</option>
+              <option value={7}>За тиждень</option>
             </select>
           </div>
         </details>
@@ -313,7 +313,7 @@ function Records({ data, initial }: { data: SiteData; initial: Filters }) {
               </CopyButton>
             )}
             <a href="./tendoor.xlsx" download={`tendoor-${data.to}.xlsx`} className={actionClass}>
-              <Download className="size-4" /> {filtered ? 'Excel: уся Україна' : 'Завантажити все в Excel'}
+              <Download className="size-4" /> {filtered ? 'Завантажити Excel (уся Україна)' : 'Завантажити все в Excel'}
             </a>
           </div>
         </div>

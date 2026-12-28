@@ -13,7 +13,7 @@ const MORE = 20
 const EXAMPLE = 'Масло вершкове' // графік на головній, доки нічого не шукали
 
 const FRESH = /яблу|груш|банан|апельсин|мандарин|морк|капуст|цибул|буряк|огір|помідор|перец[ьц]ь? солод|яйц|яєц/i
-const NO_FRESH = 'Свіжі овочі й фрукти, крім картоплі, та яйця поки не порівнюємо.'
+const NO_FRESH = 'Свіжих овочів і фруктів, крім картоплі, та яєць у порівнянні немає.'
 
 /** Заголовок головної; доки дані завантажуються, місце під пошук і графік уже зайняте, щоб сторінка не стрибала. */
 export const CheckIntro = ({ search, chart }: { search?: ReactNode; chart?: ReactNode }) => (
@@ -98,7 +98,7 @@ export default function TypicalPrices({ products, period, selected, variant, chi
         chart={featured && <Featured product={featured} />}
       />
       <Body>
-        {selected && typed === undefined && <p className="mb-4">Такої назви в списку вже немає. {visible.length ? 'Ось схожі продукти.' : 'Знайдіть схожий.'}</p>}
+        {selected && typed === undefined && <p className="mb-4">Цієї назви в списку немає. {visible.length ? 'Ось схожі продукти.' : 'Знайдіть схожий.'}</p>}
         {visible.length > 0 && FRESH.test(text) && <p className="mb-4">{NO_FRESH}</p>}
         {visible.length > 0 ? (
           <>
@@ -136,7 +136,7 @@ export default function TypicalPrices({ products, period, selected, variant, chi
             </ul>
           </>
         ) : (
-          <p className="rounded-xl border bg-card p-6 text-muted-foreground">Такого продукту поки немає. Спробуйте одне коротке слово, наприклад «філе». {NO_FRESH}</p>
+          <p className="rounded-xl border bg-card p-6 text-muted-foreground">Такого продукту не знайдено. Спробуйте одне коротке слово, наприклад «філе». {NO_FRESH}</p>
         )}
         {visible.length < found.length && (
           <Button variant="outline" className="mt-5 h-11 w-full sm:w-auto sm:px-8" onClick={() => setLimit(limit + MORE)}>

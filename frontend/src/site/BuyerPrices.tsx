@@ -19,7 +19,7 @@ const link = 'text-primary underline underline-offset-4'
 const NOTHING = { found: [], elsewhere: false }
 
 /** Усі порівнювані ціни одного закладу. Дані великі, тож завантажуються лише тут. */
-export default function BuyerPrices({ anomalies, days, selected }: { anomalies: Anomaly[]; days: number; selected?: string }) {
+export default function BuyerPrices({ anomalies, selected }: { anomalies: Anomaly[]; selected?: string }) {
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(PAGE)
 
@@ -51,7 +51,7 @@ export default function BuyerPrices({ anomalies, days, selected }: { anomalies: 
         </p>
       </Body>
     )
-  if (buyer && data) return <Card key={selected} buyer={buyer} data={data} days={days} anomalies={anomalies} />
+  if (buyer && data) return <Card key={selected} buyer={buyer} data={data} anomalies={anomalies} />
 
   return (
     <>
@@ -74,7 +74,7 @@ export default function BuyerPrices({ anomalies, days, selected }: { anomalies: 
         </label>
       </Stage>
       <Body className="max-w-6xl *:max-w-3xl">
-        {selected && <p className="mb-4 text-sm">За останні {days} днів порівнюваних закупівель цього закладу немає. Пошукайте інший.</p>}
+        {selected && <p className="mb-4 text-sm">За останні два місяці цін цього закладу для порівняння немає. Знайдіть інший.</p>}
         <p className="text-muted-foreground" role="status">
           {!ready ? 'Продукти для школи чи садочка часто купує відділ освіти громади. Не знайшли заклад – шукайте відділ освіти.' : !list.data ? 'Завантаження…' : `Знайдено: ${int(found.length)}`}
         </p>
@@ -97,7 +97,7 @@ export default function BuyerPrices({ anomalies, days, selected }: { anomalies: 
               освіти» й назву громади.
             </p>
             <p className="text-muted-foreground">
-              Тут лише закупівлі продуктів за {days} днів. Військових, рятувальників і лікарні прифронтових територій не показуємо.
+              Тут лише закупівлі продуктів за останні два місяці. Військових, рятувальників і лікарні прифронтових територій не показуємо.
             </p>
           </div>
         )}
@@ -110,7 +110,7 @@ export default function BuyerPrices({ anomalies, days, selected }: { anomalies: 
                     <span className="line-clamp-3 font-medium break-words">{b[0]}</span>
                     <span className="mt-0.5 block text-sm text-muted-foreground tabular">
                       {b[1] && `${b[1]}. `}
-                      {b[2] ? `Цін для порівняння: ${b[2]}` : 'Порівняти поки нічого'}
+                      {b[2] ? `Цін для порівняння: ${b[2]}` : 'Немає цін для порівняння'}
                     </span>
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
@@ -135,7 +135,7 @@ const LEVELS: [Level, string, string][] = [
   ['below', 'нижчих', 'bg-foreground/30'],
 ]
 
-function Card({ buyer, data, days, anomalies }: { buyer: Buyer; data: BuyerData; days: number; anomalies: Anomaly[] }) {
+function Card({ buyer, data, anomalies }: { buyer: Buyer; data: BuyerData; anomalies: Anomaly[] }) {
   const [name, region, total, hidden, , code, goods] = buyer
   const lines = useMemo(() => buyerLines(buyer, data.products, anomalies), [buyer, data, anomalies])
   const of = (level: Level) => lines.filter((l) => l.level === level)
@@ -183,7 +183,7 @@ function Card({ buyer, data, days, anomalies }: { buyer: Buyer; data: BuyerData;
           </>
         ) : (
           <div className="max-w-3xl space-y-3 rounded-xl border bg-card p-6">
-            <p className="font-medium">Порівняти ціни поки нічого.</p>
+            <p className="font-medium">Ціни цього закладу немає з чим порівняти.</p>
             <p className="text-muted-foreground">
               Це не означає, що з цінами щось не так: такі самі товари купує надто мало інших замовників, або їхні описи надто загальні. Частину продуктів для
               закладу могла купувати громада.
@@ -215,7 +215,7 @@ function Card({ buyer, data, days, anomalies }: { buyer: Buyer; data: BuyerData;
             </p>
           )}
           <p>
-            Усього товарів у закупівлях продуктів за {days} днів: {int(total)}. Порівнюємо лише ті, які з таким самим описом купують щонайменше 8
+            Усього товарів у закупівлях продуктів за два місяці: {int(total)}. Порівнюємо лише ті, які з таким самим описом купують щонайменше 8
             замовників. З чинним договором звірено ціни з посиланням «Докладніше»; решту взято з даних закупівлі.
           </p>
         </div>

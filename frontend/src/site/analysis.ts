@@ -86,7 +86,7 @@ export function edge(shown: number, usual: number, side: 'min' | 'max'): number 
   return side === 'min' ? Math.floor(usual / step) * step : Math.ceil(usual / step) * step
 }
 
-const NAMES = { usual: 'Закупівля', unusual: 'Незвична ціна', checked: 'Звірено з договором' }
+export const NAMES = { usual: 'Закупівля', unusual: 'Незвична ціна', checked: 'Звірено з договором' }
 
 /** Підказку складаємо з вузлів, а не з HTML: описи закупівель пишуть сторонні люди. */
 function tip(lines: string[]) {
@@ -155,8 +155,7 @@ export function scatterOption(rows: Row[], p: ChartProduct, axis: Choice['axis']
   return {
     animation: false,
     textStyle: { fontFamily: getComputedStyle(document.body).fontFamily },
-    grid: { left: 56, right: 16, top: 56, bottom: 48 },
-    legend: { top: 0, left: 0, textStyle: { color: c.text } },
+    grid: { left: 56, right: 16, top: 14, bottom: 48 },
     tooltip: { ...tooltip, trigger: 'item', formatter: ({ data: d }: { data: { row: Row } }) => tip(pointLines(d.row, p, data, records.get(d.row[5] ?? ''))) },
     xAxis: {
       type: byDate ? 'time' : 'log',

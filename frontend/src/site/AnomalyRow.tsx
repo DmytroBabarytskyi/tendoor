@@ -115,7 +115,7 @@ function Details({ a, unit }: { a: Anomaly; unit: string }) {
         </div>
         <div className="space-y-4">
           <p className="text-sm">
-            <strong>Наскільки цьому вірити.</strong> Ціну звірено з договором у Prozorro{a.converted && ` й перераховано з упаковки на ${unit}`}. Ми
+            <strong>Наскільки надійне порівняння.</strong> Ціну звірено з договором у Prozorro{a.converted && ` й перераховано з упаковки на ${unit}`}. Ми
             порівнюємо лише описи й не знаємо про якість, фасування та умови доставки. Це не доказ порушення чи переплати.
           </p>
           <p className="text-sm tabular">

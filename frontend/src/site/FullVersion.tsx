@@ -23,7 +23,7 @@ export default function FullVersion() {
           </a>{' '}
           (англійською).
         </p>
-        <h2 className="mt-10 text-xl font-semibold sm:text-2xl">Що можна спробувати тут</h2>
+        <h2 className="mt-10 text-xl font-semibold sm:text-2xl">Що доступно на цьому сайті</h2>
         <ul className="mt-2 max-w-2xl list-disc space-y-2 pl-5 text-muted-foreground">
           <li>
             <a className={link} href="#analysis">
@@ -40,7 +40,7 @@ export default function FullVersion() {
         </ul>
         <h2 className="mt-10 text-xl font-semibold sm:text-2xl">Що є лише в повній версії</h2>
         <ul className="mt-2 max-w-2xl list-disc space-y-2 pl-5 text-muted-foreground">
-          <li>Аналіз будь-якої категорії товарів за вибраний період, а не лише продуктів за 60 днів.</li>
+          <li>Аналіз будь-якої категорії товарів за вибраний період, а не лише продуктів харчування.</li>
           <li>Висновки: один аудитор переглядає сигнал і записує рішення, інший його погоджує.</li>
           <li>Історія змін і звіти в Excel.</li>
         </ul>

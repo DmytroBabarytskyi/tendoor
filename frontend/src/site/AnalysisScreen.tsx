@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Chart from '@/components/Chart'
 import { date, int, money, unitShort } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/theme/context'
-import { FAR, analysisHash, dayOf, daysOption, isChartData, keyOf, pickRows, readChoice, scatterOption, type ChartData, type Choice, type Row } from './analysis'
+import { FAR, NAMES, analysisHash, dayOf, daysOption, isChartData, keyOf, pickRows, readChoice, scatterOption, type ChartData, type Choice, type Row } from './analysis'
 import { CATEGORIES, explanations, plural, type SiteData } from './data'
 import { useFile } from './load'
 import { LoadFailed } from './LoadFailed'
@@ -39,6 +39,29 @@ export default function Analysis({ data, query }: { data: SiteData; query: strin
     </>
   )
 }
+
+const Mark = ({ name, children }: { name: string; children: ReactNode }) => (
+  <li className="flex items-center gap-1.5">
+    <svg viewBox="0 0 12 12" className="size-3" aria-hidden>
+      {children}
+    </svg>
+    {name}
+  </li>
+)
+
+const Legend = () => (
+  <ul className="flex flex-wrap gap-x-5 gap-y-1.5">
+    <Mark name={NAMES.usual}>
+      <circle cx="6" cy="6" r="4.5" className="fill-(--chart-normal) opacity-50" />
+    </Mark>
+    <Mark name={NAMES.unusual}>
+      <path d="M6 1.8 10.8 10.2H1.2Z" className="fill-card stroke-(--chart-anomaly)" strokeWidth="1.5" />
+    </Mark>
+    <Mark name={NAMES.checked}>
+      <path d="M6 1 11.5 10.8H.5Z" className="fill-(--chart-anomaly)" />
+    </Mark>
+  </ul>
+)
 
 function Explorer({ data, charts, initial }: { data: SiteData; charts: ChartData; initial: Choice }) {
   const { resolved } = useTheme()
@@ -101,9 +124,9 @@ function Explorer({ data, charts, initial }: { data: SiteData; charts: ChartData
           ))}
         </select>
         <select aria-label="Період" value={choice.days} onChange={(e) => update({ days: Number(e.target.value) })} className={selectClass}>
-          <option value={0}>Усі {data.days} днів</option>
-          <option value={30}>Останні 30 днів</option>
-          <option value={7}>Останні 7 днів</option>
+          <option value={0}>За весь період</option>
+          <option value={30}>За 30 днів</option>
+          <option value={7}>За тиждень</option>
         </select>
       </div>
 
@@ -135,7 +158,12 @@ function Explorer({ data, charts, initial }: { data: SiteData; charts: ChartData
           ))}
         </div>
         <div className="mt-4">
-          {rows.length > 0 && <p className="mb-1 text-xs text-muted-foreground">Ціна, грн/{unit}</p>}
+          {rows.length > 0 && (
+            <div className="space-y-3 text-xs text-muted-foreground">
+              <Legend />
+              <p>Ціна, грн/{unit}</p>
+            </div>
+          )}
           {rows.length ? (
             <Chart
               option={option}
@@ -144,12 +172,10 @@ function Explorer({ data, charts, initial }: { data: SiteData; charts: ChartData
               label={`${product.name}: ${rows.length} закупівель, звичайна ціна ${money(product.median)} грн/${unit}, незвичних цін: ${unusual}`}
             />
           ) : (
-            <p className="py-16 text-center text-muted-foreground">За цей період тут таких закупівель немає. Оберіть більший період або всю Україну.</p>
+            <p className="py-16 text-center text-muted-foreground">За цей період тут таких закупівель немає. Оберіть довший період або всю Україну.</p>
           )}
         </div>
-        <p className="mt-3 text-sm">
-          Порожній трикутник – незвична ціна, яку ще не звірено. Зафарбований – звірена з договором, його можна натиснути.
-        </p>
+        {checked.length > 0 && <p className="mt-3 text-sm">Натисніть зафарбований трикутник, щоб відкрити запис.</p>}
         <p className="mt-2 text-sm text-muted-foreground tabular" role="status">
           {int(total)} {plural(total, 'закупівля', 'закупівлі', 'закупівель')}, незвичних цін: {int(unusual)}.
           {far > 0 && ` Ще ${int(far)} не показано: ціна відрізняється більш ніж у ${FAR} разів, найімовірніше через помилку в одиниці виміру.`}
@@ -229,7 +255,7 @@ function Overview({ charts }: { charts: ChartData }) {
   const total = days.reduce((a, b) => a + b, 0)
   return (
     <section className="mt-12">
-      <h2 className="text-2xl font-semibold">Що є в базі</h2>
+      <h2 className="text-2xl font-semibold">Огляд закупівель</h2>
       <p className="mt-1.5 text-muted-foreground tabular">
         {int(total)} {plural(total, 'закупівля', 'закупівлі', 'закупівель')} продуктів, завершених з {date(charts.start)} до {date(dayOf(charts.start, days.length - 1))}.
       </p>
