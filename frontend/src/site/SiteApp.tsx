@@ -495,17 +495,23 @@ function Footer() {
             </li>
           ))}
         </ul>
-        <div>
-          <p className="text-foreground tabular">Сервер коштував {int(SITE.serverCostTotal)} грн (разом)</p>
-          <p className="tabular">{int(SITE.serverCostMonthly)} грн у місяць</p>
-          {SITE.donateUrl && (
-            <Button asChild className="mt-4">
-              <a href={SITE.donateUrl} target="_blank" rel="noreferrer">
-                <Heart /> Підтримати
-              </a>
-            </Button>
-          )}
-        </div>
+        {(SITE.serverCostTotal > 0 || SITE.donateUrl) && (
+          <div>
+            {SITE.serverCostTotal > 0 && (
+              <>
+                <p className="text-foreground tabular">Сервер коштував {int(SITE.serverCostTotal)} грн (разом)</p>
+                <p className="tabular">{int(SITE.serverCostMonthly)} грн у місяць</p>
+              </>
+            )}
+            {SITE.donateUrl && (
+              <Button asChild className="mt-4">
+                <a href={SITE.donateUrl} target="_blank" rel="noreferrer">
+                  <Heart /> Підтримати
+                </a>
+              </Button>
+            )}
+          </div>
+        )}
       </div>
     </footer>
   )
