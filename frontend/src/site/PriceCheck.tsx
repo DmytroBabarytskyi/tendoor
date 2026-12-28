@@ -97,7 +97,7 @@ export default function PriceCheck({ product, period, initial, variant }: { prod
         <div className="min-w-0">
           <PriceChart chart={v.chart} low={v.low} median={v.median} high={v.high} price={price} label="ваша" className="h-36 sm:h-56" />
           <p className="mt-4 tabular">
-            Більшість платить від {money(v.low)} до {money(v.high)} грн за {unit}. У порівнянні {v.buyers} {plural(v.buyers, 'замовник', 'замовники', 'замовників')}.
+            Більшість платить від {money(v.low)} до {money(v.high)} грн за {unit}. У порівнянні {v.buyers} {plural(v.buyers, 'замовник', 'замовники', 'замовників')} за останні два місяці.
           </p>
           {v.trend && (
             <p className="mt-2 tabular">
