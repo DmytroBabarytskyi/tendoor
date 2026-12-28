@@ -108,7 +108,7 @@ function Details({ a, unit }: { a: Anomaly; unit: string }) {
             </p>
           ))}
           <p className="tabular">
-            Менше платять {int(a.cheaper)} із {int(a.compared)} замовників, які купували товар із таким самим описом. На {money(a.quantity)} {unit} різниця
+            Менше платять {int(a.cheaper)} із {int(a.compared)} замовників, які купували товар зі схожим описом. На {money(a.quantity)} {unit} різниця
             зі звичайною ціною – близько {int(a.diff)} грн.
           </p>
           <PriceChart chart={a.chart} low={a.low} median={a.median} high={a.high} price={a.price} label="цей договір" />

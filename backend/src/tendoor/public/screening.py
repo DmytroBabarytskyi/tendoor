@@ -22,6 +22,13 @@ _MILITARY = re.compile(
     r"|теплов\w* електр|теплоелектр|енерго\b|газвидобу|укрнафт|нафтогаз|укртрансгаз|газорозподіл",
     re.IGNORECASE,
 )
+# тепло, газ, вода, залізниця, установи з охороною; лише в назві замовника: «слабогаз.» – це про воду
+_INFRASTRUCTURE = re.compile(
+    r"\w{3,}енерг|\w{3,}тепло\b|тепловод|тепловоз|\w{3,}газ\b|водоканал|водопровід|\bвувкг\b|водовід"
+    r"|залізниц|метрополітен|меліоратив|водних ресурс|канал\w* річк|апарат\w* верховн|цінних папер"
+    r"|лісова поляна",
+    re.IGNORECASE,
+)
 _PERSONAL = re.compile(
     r"@|https?:|www\.|\bt\.me\b|(?<![\w.])[A-Za-z][A-Za-z0-9-]*\.[A-Za-z]{2,}/"  # пошта, посилання, нікнейми
     r"|(?<![\d.,])(?:\+?38)?[\s(.-]{0,3}0(?:[\s().-]{0,3}\d){9}(?!\d)"  # телефон
@@ -33,7 +40,12 @@ _PERSONAL = re.compile(
 # латинські літери-двійники в українських словах («УКPНАФТА») не повинні обходити перевірки
 LATIN = str.maketrans("aceiopxyhkbmtACEIOPXYHKBMT", "асеіорхунквмтАСЕІОРХУНКВМТ")
 # у назвах закладів імена («ліцей імені Т. Г. Шевченка») — норма, приватна особа тут лише підприємець
-_PRIVATE_BUYER = re.compile(r"\bФОП\b|фізичн\w* особ", re.IGNORECASE)
+# приватні товариства й громадські організації теж не показуємо: сайт про бюджетні заклади
+_PRIVATE_BUYER = re.compile(
+    r"\bФОП\b|фізичн\w* особ|товариств\w* з обмежен|\bТОВ\b|приватн\w* акц|\bПрАТ\b"
+    r"|громадськ\w* організац|^\s*Г[ОС]\b|благодійн\w* (?:організац|фонд)",
+    re.IGNORECASE,
+)
 
 
 MAX_DESCRIPTION = 500  # довші — не назва товару, а текст (у вибірці 99,9 % описів коротші за 250)
@@ -50,7 +62,12 @@ def _found(pattern: re.Pattern, text: str) -> bool:
 
 
 def is_military(entity: str, kind: str | None = None, description: str = "") -> bool:
-    return kind == "defense" or _found(_MILITARY, entity) or _found(_MILITARY, description)
+    return (
+        kind == "defense"
+        or _found(_MILITARY, entity)
+        or _found(_INFRASTRUCTURE, entity)
+        or _found(_MILITARY, description)
+    )
 
 
 # лікарні прифронтових територій: обсяги харчування натякають на кількість поранених

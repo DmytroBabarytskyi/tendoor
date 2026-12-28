@@ -28,7 +28,13 @@ from tendoor.public.comparable import (
 from tendoor.public.moderation import Moderation
 from tendoor.public.pages import TOPICS, by_topic, write_pages
 from tendoor.public.reference import _tidy, _trend, typical_prices
-from tendoor.public.screening import clean_text, has_personal_data, is_frontline_hospital, is_military
+from tendoor.public.screening import (
+    clean_text,
+    has_personal_data,
+    is_frontline_hospital,
+    is_military,
+    is_private_buyer,
+)
 from tendoor.public.store import Store
 from tendoor.public.table import write_table
 from tendoor.public.terms import MAIL
@@ -1068,3 +1074,26 @@ def test_general_title_is_a_doubt():
 def test_places_hold_only_what_search_needs():
     data = {"buyers": [["Ліцей", "Одеська область", 5, 1, [[0, 50.0, "2026-12-01", "UA-1"]], "12345678"]]}
     assert buyers_mod.places(data) == {"places": [["Ліцей", "Одеська область", 1, "12345678"]]}
+
+
+@pytest.mark.parametrize(
+    "entity",
+    [
+        "КП «Здолбунівкомуненергія»",
+        "КП «Володимиртепло»",
+        "Прилукитепловодопостачання",
+        'Приватне акціонерне товариство"Гадячгаз"',
+        'КП "ПОЛТАВАВОДОКАНАЛ"',
+        "Філія «Центр» АТ «Українська залізниця»",
+    ],
+)
+def test_infrastructure_is_hidden(entity):
+    assert is_military(entity)
+
+
+def test_infrastructure_words_do_not_hide_schools_and_goods():
+    for school in ("Дитячий будинок «Домашнє тепло»", "Залізничний ліцей", "Коледж енергетики", "Школа № 5"):
+        assert not is_military(school) and not is_private_buyer(school)
+    assert not is_military("Ліцей № 5", description="Вода мінеральна слабогаз. 1,5 л")
+    assert is_private_buyer("ТОВАРИСТВО З ОБМЕЖЕНОЮ ВІДПОВІДАЛЬНІСТЮ «Кейтеринг»")
+    assert is_private_buyer("Громадська організація «Безбар’єрні»")
