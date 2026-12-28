@@ -876,7 +876,7 @@ def test_pages_group_varieties_under_one_address(tmp_path):
     assert page.index("435,5") < page.index("408,41")
     assert "Попередні 30 днів: 430 грн" in page
     assert 'href="../#p=%D0%9C%D0%B0%D1%81%D0%BB%D0%BE%20' in page
-    url = "https://dmytrobabarytskyi.github.io/tendoor/tsiny/maslo-vershkove.html"
+    url = "https://tendoor.com.ua/tsiny/maslo-vershkove.html"
     assert f'<link rel="canonical" href="{url}"' in page and f"<loc>{url}</loc>" in files["sitemap.xml"]
     # без програми, але з темою й піктограмою сайту; шляхи – на рівень вище
     assert 'type="module"' not in page and "tendoor-theme" in page and 'href="../favicon.svg' in page
