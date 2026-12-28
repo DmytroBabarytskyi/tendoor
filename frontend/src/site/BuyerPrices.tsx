@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, ChevronRight, ExternalLink, Mail, Search, Share2 } from 'lucide-react'
+import { Check, ChevronRight, ExternalLink, Mail, Search, Share2 } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,7 +10,9 @@ import { actionClass } from './CopyButton'
 import { useFile } from './load'
 import { LoadFailed } from './LoadFailed'
 import { plural, prozorroUrl, times, type Anomaly } from './data'
+import PriceRuler, { RulerKey } from './PriceRuler'
 import { announceScreen } from './screen'
+import { Back, Body, Lead, Stage, TITLE } from './Stage'
 
 const PAGE = 20
 const link = 'text-primary underline underline-offset-4'
@@ -35,91 +37,102 @@ export default function BuyerPrices({ anomalies, days, selected }: { anomalies: 
   )
   const buyer = selected && data ? findBuyer(data.buyers, selected) : undefined
 
-  if (selected ? failed : list.failed) return <LoadFailed />
+  if (selected ? failed : list.failed)
+    return (
+      <Body>
+        <LoadFailed />
+      </Body>
+    )
   if (selected && !data)
     return (
-      <p className="p-6 text-muted-foreground" role="status">
-        Завантаження…
-      </p>
+      <Body>
+        <p className="text-muted-foreground" role="status">
+          Завантаження…
+        </p>
+      </Body>
     )
   if (buyer && data) return <Card key={selected} buyer={buyer} data={data} days={days} anomalies={anomalies} />
 
   return (
     <>
-      <h1 className="text-3xl leading-tight font-semibold text-balance sm:text-4xl">Скільки платить ваш заклад?</h1>
-      <p className="mt-2 text-muted-foreground sm:text-lg">Знайдіть школу, садочок чи лікарню й порівняйте їхні ціни на продукти зі звичайними.</p>
-      <label className="relative mt-5 block">
-        <span className="sr-only">Назва закладу й місто</span>
-        <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          type="search"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            setLimit(PAGE)
-          }}
-          placeholder="Наприклад, ліцей Полтава"
-          className="h-14 border-foreground/50 bg-card pl-12 text-lg md:text-lg"
-        />
-      </label>
-      {selected && <p className="mt-4 text-sm">За останні {days} днів порівнюваних закупівель цього закладу немає. Пошукайте інший.</p>}
-      <p className="mt-3 text-sm text-muted-foreground" role="status">
-        {!ready ? 'Продукти для школи чи садочка часто купує відділ освіти громади. Не знайшли заклад – шукайте відділ освіти.' : !list.data ? 'Завантаження…' : `Знайдено: ${int(found.length)}`}
-      </p>
-      {elsewhere && <p className="mt-3 rounded-lg border bg-card p-4">Саме в цьому місті такого закладу не знайшли. Ось схожі в області:</p>}
-      {office && (
-        <Button variant="outline" className="mt-3 h-auto min-h-11 w-full whitespace-normal" onClick={() => setQuery(office)}>
-          Можливо, продукти купує громада. Шукати «{office}»
-        </Button>
-      )}
-      {town && (
-        <Button variant="outline" className="mt-3 h-auto min-h-11 w-full whitespace-normal" onClick={() => setQuery(town)}>
-          Показати всі заклади: {town}
-        </Button>
-      )}
-      {ready && list.data && found.length === 0 && (
-        <div className="mt-3 space-y-3 rounded-xl border bg-card p-6">
-          <p className="font-medium">Закладу з такою назвою в закупівлях немає.</p>
-          <p className="text-muted-foreground">
-            Перевірте назву або введіть лише місто чи громаду. Продукти для школи чи садочка може купувати відділ освіти: спробуйте «відділ
-            освіти» й назву громади.
-          </p>
-          <p className="text-muted-foreground">
-            Тут лише закупівлі продуктів за {days} днів. Військових, рятувальників і лікарні прифронтових територій не показуємо.
-          </p>
-        </div>
-      )}
-      {found.length > 0 && (
-        <ul className="mt-3 overflow-hidden rounded-xl border bg-card">
-          {found.slice(0, limit).map((b) => (
-            <li key={b[0] + b[1]} className="border-b last:border-b-0">
-              <a href={buyerHash(b[0], b[1], b[3])} className="flex min-h-14 items-center gap-3 px-4 py-3 outline-none hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
-                <span className="min-w-0 flex-1">
-                  <span className="line-clamp-3 font-medium break-words">{b[0]}</span>
-                  <span className="mt-0.5 block text-sm text-muted-foreground tabular">
-                    {b[1] && `${b[1]}. `}
-                    {b[2] ? `Цін для порівняння: ${b[2]}` : 'Порівняти поки нічого'}
+      <Stage>
+        <h1 className={TITLE}>Скільки платить ваш заклад?</h1>
+        <Lead>Знайдіть школу, садочок чи лікарню й порівняйте їхні ціни на продукти зі звичайними.</Lead>
+        <label className="relative mt-6 block max-w-2xl">
+          <span className="sr-only">Назва закладу й місто</span>
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-[#6b6257]" />
+          <Input
+            type="search"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setLimit(PAGE)
+            }}
+            placeholder="Наприклад, ліцей Полтава"
+            className="h-14 border-transparent bg-[#fffdf9] pl-12 text-lg text-[#2a241d] [color-scheme:light] placeholder:text-[#6b6257] md:text-lg dark:bg-[#fffdf9]"
+          />
+        </label>
+      </Stage>
+      <Body className="max-w-6xl *:max-w-3xl">
+        {selected && <p className="mb-4 text-sm">За останні {days} днів порівнюваних закупівель цього закладу немає. Пошукайте інший.</p>}
+        <p className="text-muted-foreground" role="status">
+          {!ready ? 'Продукти для школи чи садочка часто купує відділ освіти громади. Не знайшли заклад – шукайте відділ освіти.' : !list.data ? 'Завантаження…' : `Знайдено: ${int(found.length)}`}
+        </p>
+        {elsewhere && <p className="mt-3 rounded-lg border bg-card p-4">Саме в цьому місті такого закладу не знайшли. Ось схожі в області:</p>}
+        {office && (
+          <Button variant="outline" className="mt-3 h-auto min-h-11 w-full whitespace-normal" onClick={() => setQuery(office)}>
+            Можливо, продукти купує громада. Шукати «{office}»
+          </Button>
+        )}
+        {town && (
+          <Button variant="outline" className="mt-3 h-auto min-h-11 w-full whitespace-normal" onClick={() => setQuery(town)}>
+            Показати всі заклади: {town}
+          </Button>
+        )}
+        {ready && list.data && found.length === 0 && (
+          <div className="mt-3 space-y-3 rounded-xl border bg-card p-6">
+            <p className="font-medium">Закладу з такою назвою в закупівлях немає.</p>
+            <p className="text-muted-foreground">
+              Перевірте назву або введіть лише місто чи громаду. Продукти для школи чи садочка може купувати відділ освіти: спробуйте «відділ
+              освіти» й назву громади.
+            </p>
+            <p className="text-muted-foreground">
+              Тут лише закупівлі продуктів за {days} днів. Військових, рятувальників і лікарні прифронтових територій не показуємо.
+            </p>
+          </div>
+        )}
+        {found.length > 0 && (
+          <ul className="mt-3 overflow-hidden rounded-xl border bg-card">
+            {found.slice(0, limit).map((b) => (
+              <li key={b[0] + b[1]} className="border-b last:border-b-0">
+                <a href={buyerHash(b[0], b[1], b[3])} className="flex min-h-14 items-center gap-3 px-4 py-3 outline-none hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-3 font-medium break-words">{b[0]}</span>
+                    <span className="mt-0.5 block text-sm text-muted-foreground tabular">
+                      {b[1] && `${b[1]}. `}
+                      {b[2] ? `Цін для порівняння: ${b[2]}` : 'Порівняти поки нічого'}
+                    </span>
                   </span>
-                </span>
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-      {found.length > limit && (
-        <Button variant="outline" className="mt-4 h-11 w-full" onClick={() => setLimit(limit + PAGE)}>
-          Показати ще
-        </Button>
-      )}
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        {found.length > limit && (
+          <Button variant="outline" className="mt-4 h-11 w-full" onClick={() => setLimit(limit + PAGE)}>
+            Показати ще
+          </Button>
+        )}
+      </Body>
     </>
   )
 }
 
-const LEVELS: [Level, string][] = [
-  ['usual', 'звичайних'],
-  ['above', 'вищих'],
-  ['below', 'нижчих'],
+const LEVELS: [Level, string, string][] = [
+  ['usual', 'звичайних', 'bg-bar'],
+  ['above', 'вищих', 'bg-primary'],
+  ['below', 'нижчих', 'bg-foreground/40'],
 ]
 
 function Card({ buyer, data, days, anomalies }: { buyer: Buyer; data: BuyerData; days: number; anomalies: Anomaly[] }) {
@@ -132,67 +145,81 @@ function Card({ buyer, data, days, anomalies }: { buyer: Buyer; data: BuyerData;
 
   return (
     <>
-      <a href="#buyers" className="-ml-1 inline-flex print:hidden min-h-11 items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline">
-        <ArrowLeft className="size-4" /> Інший заклад
-      </a>
-      <h1 className="mt-1 text-xl font-semibold break-words sm:text-2xl">{name}</h1>
-      {(region || code) && <p className="mt-1 text-muted-foreground tabular">{[region, code && !name.includes(code) && `ЄДРПОУ ${code}`].filter(Boolean).join('. ')}</p>}
-
-      {lines.length > 0 ? (
-        <>
-          <h2 className="mt-5 font-semibold">Ціни закладу порівняно з іншими</h2>
-          <dl className="mt-2 grid grid-cols-3 gap-2 text-center sm:gap-3">
-            {LEVELS.map(([level, title]) => (
-              <div key={level} className="flex flex-col-reverse rounded-xl border bg-card px-2 py-3">
-                <dt className="text-sm text-muted-foreground">{title}</dt>
-                <dd className={cn('text-2xl font-semibold tabular', level === 'above' && counts.above > 0 && 'text-primary')}>{counts[level]}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-3 text-sm">Вища ціна не є доказом порушення: якість, фасування й доставка можуть відрізнятися.</p>
-          <Actions buyer={buyer} counts={counts} />
-          {above.length > 0 && <Lines lines={above} />}
-          <Group title="Звичайні ціни" lines={usual} open={!above.length} />
-          <Group title="Нижчі ціни" lines={below} open={!above.length && !usual.length} />
-        </>
-      ) : (
-        <div className="mt-5 space-y-3 rounded-xl border bg-card p-6">
-          <p className="font-medium">Порівняти ціни поки нічого.</p>
-          <p className="text-muted-foreground">
-            Це не означає, що з цінами щось не так: такі самі товари купує надто мало інших замовників, або їхні описи надто загальні. Частину продуктів для
-            закладу могла купувати громада.
-          </p>
-          {goods && goods.length > 0 && (
-            <>
-              <p>{total > goods.length ? 'Серед купленого:' : 'Куплено:'}</p>
-              <ul className="space-y-1">
-                {goods.map(([description, tender]) => (
-                  <li key={tender + description}>
-                    <a href={prozorroUrl(tender)} target="_blank" rel="noreferrer" className={cn(link, 'inline-block min-h-8 break-words')}>
-                      {description}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          <a href="#check" className={cn(link, 'inline-flex min-h-11 items-center font-medium')}>
-            Подивитися звичайні ціни на продукти
-          </a>
-        </div>
-      )}
-      <div className="mt-4 space-y-2 text-sm text-muted-foreground">
-        {hidden > 0 && (
-          <p>
-            Ще {int(hidden)} {plural(hidden, 'ціну', 'ціни', 'цін')} не показуємо: різниця зі звичайною велика, і без звірки з договором це може бути помилка в
-            даних.
-          </p>
+      <Stage className="sm:pt-6">
+        <Back href="#buyers">Інший заклад</Back>
+        <h1 className={cn(TITLE, 'mt-2 max-w-4xl break-words', name.length > 40 && 'text-2xl sm:text-3xl')}>{name}</h1>
+        {(region || code) && <p className="mt-3 text-muted-foreground tabular">{[region, code && !name.includes(code) && `ЄДРПОУ ${code}`].filter(Boolean).join('. ')}</p>}
+        {lines.length > 0 && (
+          <div className="mt-7 max-w-2xl">
+            <h2 className="font-sans text-base font-medium tracking-normal">Ціни закладу порівняно з іншими</h2>
+            <div aria-hidden className="mt-3 flex h-3 gap-1 overflow-hidden rounded-full">
+              {LEVELS.map(([level, , color]) => counts[level] > 0 && <span key={level} className={color} style={{ flexGrow: counts[level] }} />)}
+            </div>
+            <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-3">
+              {LEVELS.map(([level, title, color]) => (
+                <div key={level} className="flex flex-col-reverse">
+                  <dt className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <span aria-hidden className={cn('size-2.5 rounded-full', color)} />
+                    {title}
+                  </dt>
+                  <dd className="font-serif text-4xl leading-tight font-semibold tabular sm:text-5xl">{counts[level]}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         )}
-        <p>
-          Усього товарів у закупівлях продуктів за {days} днів: {int(total)}. Порівнюємо лише ті, які з таким самим описом купують щонайменше 8
-          замовників. З чинним договором звірено ціни з посиланням «Докладніше»; решту взято з даних закупівлі.
-        </p>
-      </div>
+      </Stage>
+      <Body>
+        {lines.length > 0 ? (
+          <>
+            <p>Вища ціна не є доказом порушення: якість, фасування й доставка можуть відрізнятися.</p>
+            <Actions buyer={buyer} counts={counts} />
+            <div className="mt-3">
+              <RulerKey what="вища ціна закладу" />
+            </div>
+            {above.length > 0 && <Lines lines={above} />}
+            <Group title="Звичайні ціни" lines={usual} open={!above.length} />
+            <Group title="Нижчі ціни" lines={below} open={!above.length && !usual.length} />
+          </>
+        ) : (
+          <div className="max-w-3xl space-y-3 rounded-xl border bg-card p-6">
+            <p className="font-medium">Порівняти ціни поки нічого.</p>
+            <p className="text-muted-foreground">
+              Це не означає, що з цінами щось не так: такі самі товари купує надто мало інших замовників, або їхні описи надто загальні. Частину продуктів для
+              закладу могла купувати громада.
+            </p>
+            {goods && goods.length > 0 && (
+              <>
+                <p>{total > goods.length ? 'Серед купленого:' : 'Куплено:'}</p>
+                <ul className="space-y-1">
+                  {goods.map(([description, tender]) => (
+                    <li key={tender + description}>
+                      <a href={prozorroUrl(tender)} target="_blank" rel="noreferrer" className={cn(link, 'inline-block min-h-8 break-words')}>
+                        {description}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <a href="#check" className={cn(link, 'inline-flex min-h-11 items-center font-medium')}>
+              Подивитися звичайні ціни на продукти
+            </a>
+          </div>
+        )}
+        <div className="mt-6 max-w-3xl space-y-2 text-sm text-muted-foreground">
+          {hidden > 0 && (
+            <p>
+              Ще {int(hidden)} {plural(hidden, 'ціну', 'ціни', 'цін')} не показуємо: різниця зі звичайною велика, і без звірки з договором це може бути помилка в
+              даних.
+            </p>
+          )}
+          <p>
+            Усього товарів у закупівлях продуктів за {days} днів: {int(total)}. Порівнюємо лише ті, які з таким самим описом купують щонайменше 8
+            замовників. З чинним договором звірено ціни з посиланням «Докладніше»; решту взято з даних закупівлі.
+          </p>
+        </div>
+      </Body>
     </>
   )
 }
@@ -247,36 +274,37 @@ function Row({ l }: { l: Line }) {
   const ratio = l.price / l.median
   const usual = `звичайні ${money(l.median)} грн`
   return (
-    <li className="border-b px-4 py-3 last:border-b-0">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6">
-        <span className="min-w-0 font-medium break-words">{l.name}</span>
-        <span className="tabular">
-          <span className="text-lg font-semibold">{money(l.price)}</span> грн/{unit}
-        </span>
-      </div>
-      <p className={cn('text-sm tabular', l.level === 'above' ? 'font-medium text-primary' : 'text-muted-foreground')}>
-        {l.level === 'above' && (ratio >= 1.1 ? `${times(ratio)} вище за ${usual}` : `трохи вище за ${usual}`)}
-        {l.level === 'below' && `нижче за ${usual}`}
-        {l.level === 'usual' && `більшість платить від ${money(l.low)} до ${money(l.high)} грн`}
-      </p>
-      {l.why.map((w) => (
-        <p key={w} className="text-sm">
-          {w}
-        </p>
-      ))}
-      <p className="flex flex-wrap items-center gap-x-5 text-sm text-muted-foreground tabular">
-        <span>
-          {date(l.date)}, {l.vat ? 'з ПДВ' : 'без ПДВ'}
-        </span>
-        <a href={prozorroUrl(l.code)} target="_blank" rel="noreferrer" className={cn(link, 'inline-flex min-h-11 items-center gap-1')}>
-          Prozorro <ExternalLink className="size-3.5" />
-        </a>
-        {l.record && (
-          <a href={`#${encodeURIComponent(l.record)}`} className={cn(link, 'inline-flex min-h-11 items-center')}>
-            Докладніше
+    <li className="grid gap-x-10 border-b px-4 py-3.5 last:border-b-0 sm:px-6 md:grid-cols-[minmax(0,1fr)_17rem] md:items-center">
+      <div className="min-w-0">
+        <p className="font-medium break-words">{l.name}</p>
+        {l.why.map((w) => (
+          <p key={w} className="text-sm">
+            {w}
+          </p>
+        ))}
+        <p className="flex flex-wrap items-center gap-x-5 text-sm text-muted-foreground tabular">
+          <span>
+            {date(l.date)}, {l.vat ? 'з ПДВ' : 'без ПДВ'}
+          </span>
+          <a href={prozorroUrl(l.code)} target="_blank" rel="noreferrer" className={cn(link, 'inline-flex min-h-11 items-center gap-1')}>
+            Prozorro <ExternalLink className="size-3.5" />
           </a>
-        )}
-      </p>
+          {l.record && (
+            <a href={`#${encodeURIComponent(l.record)}`} className={cn(link, 'inline-flex min-h-11 items-center')}>
+              Докладніше
+            </a>
+          )}
+        </p>
+      </div>
+      <div className="tabular max-md:mt-1">
+        <span className="text-xl font-semibold">{money(l.price)}</span> <span className="text-muted-foreground">грн/{unit}</span>
+        <PriceRuler low={l.low} median={l.median} high={l.high} price={l.price} marked={l.level === 'above'} className="mt-1.5" />
+        <p className={cn('mt-1 text-sm', l.level === 'above' ? 'font-medium text-primary' : 'text-muted-foreground')}>
+          {l.level === 'above' && (ratio >= 1.1 ? `${times(ratio)} вище за ${usual}` : `трохи вище за ${usual}`)}
+          {l.level === 'below' && `нижче за ${usual}`}
+          {l.level === 'usual' && `більшість платить від ${money(l.low)} до ${money(l.high)} грн`}
+        </p>
+      </div>
     </li>
   )
 }

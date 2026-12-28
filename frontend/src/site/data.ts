@@ -263,6 +263,16 @@ export function binOf(c: Chart, price: number) {
 /** Положення ціни на графіку, 0–100 %; ціни за межами — на краю. */
 export const place = (c: Chart, price: number) => Math.min(100, Math.max(0, (100 * (price - c.from)) / (c.to - c.from)))
 
+/** Графік без порожнього хвоста праворуч: до 98 % замовників, але завжди з ціною, яку порівнюємо. */
+export function fitChart(c: Chart, price?: number): Chart {
+  const total = c.counts.reduce((a, b) => a + b, 0)
+  let seen = 0
+  const last = c.counts.findIndex((n) => (seen += n) >= total * 0.98)
+  const own = price == null ? -1 : price > c.to ? c.counts.length - 1 : binOf(c, price)
+  const n = Math.min(c.counts.length, Math.max(last + 2, own + 1, 8))
+  return { ...c, to: c.from + (n * (c.to - c.from)) / c.counts.length, counts: c.counts.slice(0, n) }
+}
+
 /** Додатне число, як його пишуть люди: «1 234,50»; інакше undefined. */
 export function parseNumber(text: string): number | undefined {
   const clean = text.replace(/\s|грн\.?|₴/gi, '').replace(',', '.')

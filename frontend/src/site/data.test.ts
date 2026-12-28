@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NO_FILTERS, binOf, checkPrice, citation, explanations, findProducts, priceNote, productHash, recordsHash, isSiteData, parseNumber, place, route, select, shareBelow, splitPack, staleDays, times, type Anomaly, type Chart, type ProductPrice, plural } from './data'
+import { NO_FILTERS, binOf, checkPrice, citation, explanations, findProducts, fitChart, priceNote, productHash, recordsHash, isSiteData, parseNumber, place, route, select, shareBelow, splitPack, staleDays, times, type Anomaly, type Chart, type ProductPrice, plural } from './data'
 
 const item = (over: Partial<Anomaly>): Anomaly => ({
   id: '1', code: 'UA-1', description: 'М’ясо яловиче', entity: 'Ліцей №1', region: 'Київська область', date: '2026-12-10',
@@ -184,4 +184,11 @@ it('довідка каже, де власна ціна серед інших', 
   expect(note(29)).toMatch(/вище за ціни, які платить більшість.*Причина/)
   expect(note(11)).toMatch(/нижче за ціни/)
   expect(note(99)).toBe('Наша ціна: 99 грн/кг з ПДВ.')
+})
+
+it('графік відкидає порожній хвіст, але не ціну, яку порівнюють', () => {
+  const chart: Chart = { from: 0, to: 240, counts: [1, 5, 40, 80, 40, 20, 9, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], outside: 0 }
+  expect(fitChart(chart)).toMatchObject({ from: 0, to: 90, counts: [1, 5, 40, 80, 40, 20, 9, 3, 1] })
+  expect(fitChart(chart, 145).to).toBe(150)
+  expect(fitChart(chart, 9999).to).toBe(240)
 })

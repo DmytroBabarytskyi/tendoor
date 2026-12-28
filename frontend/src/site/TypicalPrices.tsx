@@ -1,28 +1,67 @@
-import { ChevronRight, Search } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { ArrowRight, ChevronRight, Search } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { money, unitShort } from '@/lib/format'
 import { findProducts, mainPrice, plural, productHash, splitPack, type Product, type SiteData } from './data'
+import PriceChart, { Spark } from './PriceChart'
 import PriceCheck from './PriceCheck'
+import { Body, Lead, Stage, TITLE } from './Stage'
 
 const FIRST = 8
 const MORE = 20
+const EXAMPLE = 'Масло вершкове' // графік на головній, доки нічого не шукали
 
 const FRESH = /яблу|груш|банан|апельсин|мандарин|морк|капуст|цибул|буряк|огір|помідор|перец[ьц]ь? солод|яйц|яєц/i
 const NO_FRESH = 'Свіжі овочі й фрукти, крім картоплі, та яйця поки не порівнюємо.'
 
-export const CheckIntro = () => (
-  <>
-    <h1 className="text-3xl leading-tight font-semibold text-balance sm:text-4xl">Чи звичайна ця ціна?</h1>
-    <p className="mt-2 text-muted-foreground sm:text-lg">Порівняйте ціну продукту з тим, скільки платять школи, садочки й лікарні за відкритими даними Prozorro.</p>
-  </>
+/** Заголовок головної; доки дані завантажуються, місце під пошук і графік уже зайняте, щоб сторінка не стрибала. */
+export const CheckIntro = ({ search, chart }: { search?: ReactNode; chart?: ReactNode }) => (
+  <Stage className="grid gap-x-16 gap-y-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-center lg:pt-14 lg:pb-16">
+    <div>
+      <h1 className={TITLE}>Чи звичайна ця ціна?</h1>
+      <Lead>Порівняйте ціну продукту з тим, скільки платять школи, садочки й лікарні за відкритими даними Prozorro.</Lead>
+      <div className="mt-6 h-14">{search}</div>
+    </div>
+    <div className="min-h-48 lg:min-h-80">{chart}</div>
+  </Stage>
 )
 
+/** Живий графік поруч із пошуком: показує знайдений продукт або той, на який навели. */
+function Featured({ product }: { product: Product }) {
+  const v = mainPrice(product)
+  const unit = unitShort(v.unit)
+  return (
+    <a href={productHash(product.name)} className="group block rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60">
+      <span className="flex items-end justify-between gap-6">
+        <span className="min-w-0">
+          <span className="line-clamp-2 font-medium break-words sm:text-lg">{product.name}</span>
+          <span className="mt-0.5 block text-sm text-muted-foreground tabular">
+            {v.buyers} {plural(v.buyers, 'замовник', 'замовники', 'замовників')}, ціна {v.vat ? 'з\u00a0ПДВ' : 'без\u00a0ПДВ'}
+          </span>
+        </span>
+        <span className="shrink-0 text-right whitespace-nowrap text-muted-foreground tabular">
+          <span className="font-serif text-4xl leading-none font-semibold text-foreground sm:text-5xl">{money(v.median)}</span> грн/{unit}
+        </span>
+      </span>
+      <span className="mt-4 block">
+        <PriceChart chart={v.chart} low={v.low} median={v.median} high={v.high} className="h-20 sm:h-32 lg:h-48" caption="" />
+      </span>
+      <span className="flex items-center justify-between gap-4 text-sm text-muted-foreground tabular">
+        <span>
+          Більшість платить від {money(v.low)} до {money(v.high)} грн
+        </span>
+        <ArrowRight className="size-5 shrink-0 text-primary transition-transform group-hover:translate-x-1" />
+      </span>
+    </a>
+  )
+}
+
 /** Перевірка власної ціни: спершу вибір продукту, потім форма. Замовників тут не названо. */
-export default function TypicalPrices({ products, period, selected, variant }: { products: Product[]; period: Pick<SiteData, 'from' | 'to'>; selected?: string; variant?: string }) {
+export default function TypicalPrices({ products, period, selected, variant, children }: { products: Product[]; period: Pick<SiteData, 'from' | 'to'>; selected?: string; variant?: string; children?: ReactNode }) {
   const [typed, setTyped] = useState<string>()
   const [limit, setLimit] = useState(FIRST)
+  const [pointed, setPointed] = useState<Product>()
   const product = products.find((p) => p.name === selected)
   // посилання на товар, який перейменовано чи прибрано: одразу показуємо схожі
   const query = typed ?? (product ? '' : (selected ?? ''))
@@ -34,58 +73,78 @@ export default function TypicalPrices({ products, period, selected, variant }: {
 
   if (product) return <PriceCheck key={product.name + variant} product={product} period={period} initial={pack} variant={variant} />
 
+  const featured = pointed ?? (text ? found[0] : undefined) ?? products.find((p) => p.name === EXAMPLE) ?? products[0]
+
   return (
     <>
-      <CheckIntro />
-      <label className="relative mt-5 block">
-        <span className="sr-only">Що купуєте?</span>
-        <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          type="search"
-          value={query}
-          onChange={(e) => {
-            setTyped(e.target.value)
-            setLimit(FIRST)
-          }}
-          placeholder="Наприклад, масло"
-          className="h-14 border-foreground/50 bg-card pl-12 text-lg md:text-lg"
-        />
-      </label>
-      {selected && typed === undefined && <p className="mt-4 text-sm">Такої назви в списку вже немає. {visible.length ? 'Ось схожі продукти.' : 'Знайдіть схожий.'}</p>}
-      {visible.length > 0 && FRESH.test(text) && <p className="mt-4 text-sm">{NO_FRESH}</p>}
-      <div className="mt-4 overflow-hidden rounded-xl border bg-card">
-        {visible.length ? (
-          <ul>
-            {visible.map((p) => {
-              const v = mainPrice(p)
-              return (
-                <li key={p.name} className="border-b last:border-b-0">
-                  <a href={productHash(p.name)} className="flex min-h-14 items-center gap-3 px-4 py-2.5 outline-none hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
-                    <span className="min-w-0 flex-1">
-                      <span className="font-medium break-words">{p.name}</span>
-                      <span className="block text-sm text-muted-foreground tabular">
-                        {v.buyers === most && <strong className="font-medium text-foreground">Найчастіше купують. </strong>}
-                        {v.vat ? 'з\u00a0ПДВ' : 'без\u00a0ПДВ'}, {v.buyers} {plural(v.buyers, 'замовник', 'замовники', 'замовників')}
+      <CheckIntro
+        search={
+          <label className="relative block">
+            <span className="sr-only">Що купуєте?</span>
+            <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-[#6b6257]" />
+            <Input
+              type="search"
+              value={query}
+              onChange={(e) => {
+                setTyped(e.target.value)
+                setPointed(undefined)
+                setLimit(FIRST)
+              }}
+              placeholder="Наприклад, масло"
+              className="h-14 border-transparent bg-[#fffdf9] pl-12 text-lg text-[#2a241d] [color-scheme:light] placeholder:text-[#6b6257] md:text-lg dark:bg-[#fffdf9]"
+            />
+          </label>
+        }
+        chart={featured && <Featured product={featured} />}
+      />
+      <Body>
+        {selected && typed === undefined && <p className="mb-4">Такої назви в списку вже немає. {visible.length ? 'Ось схожі продукти.' : 'Знайдіть схожий.'}</p>}
+        {visible.length > 0 && FRESH.test(text) && <p className="mb-4">{NO_FRESH}</p>}
+        {visible.length > 0 ? (
+          <>
+            <h2 className="text-xl font-semibold sm:text-2xl" role="status">
+              {text ? `Знайдено: ${found.length}` : 'Купують найчастіше'}
+            </h2>
+            <ul className="mt-3 grid gap-x-10 border-t lg:grid-cols-2" onPointerLeave={() => setPointed(undefined)}>
+              {visible.map((p) => {
+                const v = mainPrice(p)
+                return (
+                  <li key={p.name} className="border-b">
+                    <a
+                      href={productHash(p.name)}
+                      onPointerEnter={(e) => e.pointerType === 'mouse' && setPointed(p)}
+                      onFocus={() => setPointed(p)}
+                      className="flex h-full min-h-18 items-center gap-3 py-3 outline-none hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset sm:gap-5 sm:px-3"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="line-clamp-3 font-medium break-words">{p.name}</span>
+                        <span className="block text-sm text-muted-foreground tabular">
+                          {v.buyers === most && <strong className="font-medium text-foreground">Найчастіше купують. </strong>}
+                          {v.buyers} {plural(v.buyers, 'замовник', 'замовники', 'замовників')}, {v.vat ? 'з\u00a0ПДВ' : 'без\u00a0ПДВ'}
+                        </span>
                       </span>
-                    </span>
-                    <span className="shrink-0 text-right text-muted-foreground tabular">
-                      <span className="font-semibold text-foreground">{money(v.median)}</span> грн/{unitShort(v.unit)}
-                    </span>
-                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                  </a>
-                </li>
-              )
-            })}
-          </ul>
+                      <Spark chart={v.chart} median={v.median} className="h-8 w-14 shrink-0 sm:w-28" />
+                      <span className="w-20 shrink-0 text-right leading-tight tabular sm:w-24">
+                        <span className="block text-lg font-semibold">{money(v.median)}</span>
+                        <span className="text-sm text-muted-foreground">грн/{unitShort(v.unit)}</span>
+                      </span>
+                      <ChevronRight className="size-4 shrink-0 text-muted-foreground max-sm:hidden" />
+                    </a>
+                  </li>
+                )
+              })}
+            </ul>
+          </>
         ) : (
-          <p className="p-6 text-muted-foreground">Такого продукту поки немає. Спробуйте одне коротке слово, наприклад «філе». {NO_FRESH}</p>
+          <p className="rounded-xl border bg-card p-6 text-muted-foreground">Такого продукту поки немає. Спробуйте одне коротке слово, наприклад «філе». {NO_FRESH}</p>
         )}
-      </div>
-      {visible.length < found.length && (
-        <Button variant="outline" className="mt-4 h-11 w-full" onClick={() => setLimit(limit + MORE)}>
-          Показати ще
-        </Button>
-      )}
+        {visible.length < found.length && (
+          <Button variant="outline" className="mt-5 h-11 w-full sm:w-auto sm:px-8" onClick={() => setLimit(limit + MORE)}>
+            Показати ще
+          </Button>
+        )}
+        {children}
+      </Body>
     </>
   )
 }

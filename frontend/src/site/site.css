@@ -40,3 +40,115 @@ summary:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 3px;
 }
+
+/*
+ * «Сцена»: темно-зелена смуга шапки, заголовків і підвалу. Перевизначає змінні теми, тож усе всередині
+ * (посилання, графіки, кнопки) саме бере світлі кольори. Контраст тексту до тла – не менше 4,5:1.
+ */
+/* стовпчики й смуги звичайних цін */
+:root {
+  --bar: #3d7566;
+  --chart-normal: #3d7566;
+}
+
+.dark {
+  --bar: #7fae9e;
+  --chart-normal: #7fae9e;
+}
+
+@theme inline {
+  --color-bar: var(--bar);
+}
+
+.stage {
+  --bar: #8dbbab;
+  --background: #14312b;
+  --foreground: #f5f0e6;
+  --card: #1c3f38;
+  --card-foreground: #f5f0e6;
+  --primary: #f0926c;
+  --primary-foreground: #14312b;
+  --muted: #1c3f38;
+  --muted-foreground: #afc3ba;
+  --accent: #245048;
+  --accent-foreground: #f5f0e6;
+  --border: #2d554c;
+  --ring: #f0926c;
+  background-color: var(--background);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+
+.dark .stage {
+  --bar: #7fae9e;
+  --background: #122a25;
+  --card: #1a3933;
+  --border: #294a43;
+}
+
+/* стрілка показує, що рядок розкривається */
+main summary {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  list-style: none;
+}
+
+main summary::-webkit-details-marker {
+  display: none;
+}
+
+main summary::after {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: -0.25rem;
+  border-right: 2px solid;
+  border-bottom: 2px solid;
+  opacity: 0.6;
+  transform: rotate(45deg);
+  transition: transform 0.2s;
+}
+
+main details[open] > summary::after {
+  margin-top: 0.25rem;
+  transform: rotate(225deg);
+}
+
+@keyframes rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* стовпчики графіка виростають один за одним, коли графік з’являється */
+.bar {
+  transform-origin: bottom;
+  animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  transition: height 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.answer {
+  animation: appear 0.3s ease-out;
+}
+
+.slide {
+  transition:
+    left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .answer {
+    animation: none;
+  }
+}

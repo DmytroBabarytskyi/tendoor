@@ -850,7 +850,8 @@ SITE_INDEX = Path(__file__).parents[2] / "frontend/site/index.html"
 
 def product(name, median=100.0, buyers=10, **over) -> dict:
     price = {"unit": "KGM", "vat": False, "low": 90.0, "median": median, "high": 1234.5, "buyers": buyers}
-    return {"name": name, "prices": [price | {"trend": None} | over]}
+    chart = {"from": 50.0, "to": 350.0, "counts": [1, 4, 3, *[0] * 21], "outside": 0}
+    return {"name": name, "prices": [price | {"trend": None, "chart": chart} | over]}
 
 
 def write_site(tmp_path, *products) -> dict[str, str]:
@@ -881,6 +882,8 @@ def test_pages_group_varieties_under_one_address(tmp_path):
     assert 'type="module"' not in page and "tendoor-theme" in page and 'href="../favicon.svg' in page
     assert "Кутя" in files["tsiny/index.html"] and "maslo-vershkove.html" in files["tsiny/index.html"]
     assert "404" not in files["sitemap.xml"]
+    # графік у рядку: три непорожні стовпчики й риска звичайної ціни; стилі в атрибутах заборонила б CSP
+    assert page.count("V28z") == 6 and "nan" not in page and "style=" not in page
     assert "noindex" in files["404.html"] and "canonical" not in files["404.html"]
 
 

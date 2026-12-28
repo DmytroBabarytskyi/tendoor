@@ -209,7 +209,7 @@ function Bars({ title, rows }: { title: string; rows: [string, number][] }) {
               <span className="text-muted-foreground tabular">{int(n)}</span>
             </div>
             <div className="mt-1 h-2 rounded-full bg-muted">
-              <div className="h-full rounded-full bg-primary/80" style={{ width: `${(100 * n) / max}%` }} />
+              <div className="h-full rounded-full bg-bar" style={{ width: `${(100 * n) / max}%` }} />
             </div>
           </li>
         ))}

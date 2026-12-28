@@ -71,10 +71,18 @@ OTHER = "Інші продукти"
 # різні товари під однією назвою: спільної звичайної ціни в них немає, тож називаємо кілька
 MIXED = {"svynyna", "bulhur", "perlovka", "chai", "sukhofrukty", "pechyvo", "tsukerky", "spetsii"}
 
-MAIN = "mx-auto w-full max-w-2xl flex-1 py-6 sm:py-10"
+WRAP = "mx-auto w-full max-w-6xl px-4 sm:px-6"
 LINK = "text-primary underline underline-offset-4"
-H1 = "text-3xl leading-tight font-semibold text-balance sm:text-4xl"
-ROW = "flex min-h-14 items-center gap-3 px-4 py-2.5 hover:bg-accent/40"
+# той самий знак, що й Logo.tsx: бере кольори шапки
+LOGO = (
+    '<svg viewBox="0 0 32 32" class="size-8" aria-hidden="true">'
+    '<rect width="32" height="32" rx="7" class="fill-primary"/>'
+    '<rect x="5.5" y="5.5" width="21" height="5" rx="1.2" class="fill-primary-foreground"/>'
+    '<path d="M10.7 12.6 21.3 15.2V27H10.7Z" class="fill-primary-foreground"/>'
+    '<circle cx="18.2" cy="20.8" r="1.5" class="fill-primary"/></svg>'
+)
+H1 = "max-w-4xl text-[2rem] leading-[1.12] font-semibold text-balance sm:text-5xl"
+ROW = "flex h-full min-h-18 items-center gap-3 py-3 hover:bg-accent/40 sm:gap-5 sm:px-3"
 
 
 def money(value: float) -> str:
@@ -116,30 +124,66 @@ def by_topic(products: list[dict]) -> dict[str, list[dict]]:
     return out
 
 
-def _row(href: str, name: str, note: str, price: str, per: str) -> str:
+def _spark(v: dict) -> str:
+    """Розподіл цін розміром із рядок (як Spark на сайті): без хвоста, у якому 2 % замовників."""
+    chart, median = v["chart"], v["median"]
+    counts, total, seen = chart["counts"], sum(chart["counts"]), 0
+    last = 0
+    for last, n in enumerate(counts):  # noqa: B007
+        seen += n
+        if seen >= total * 0.98:
+            break
+    n = min(len(counts), max(last + 2, 8))
+    end = chart["from"] + n * (chart["to"] - chart["from"]) / len(counts)
+    top, width = max(1, *counts[:n]), 100 / n
+    bars = "".join(
+        f"M{i * width:.1f} 28v{-max(1.5, 26 * c / top):.1f}h{width * 0.78:.1f}V28z"
+        for i, c in enumerate(counts[:n])
+        if c
+    )
+    x = min(100, max(0, 100 * (median - chart["from"]) / ((end - chart["from"]) or 1)))
     return (
-        f'<li class="border-b last:border-b-0"><a class="{ROW}" href="{escape(href)}">'
+        '<svg viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true" '
+        'class="h-8 w-14 shrink-0 sm:w-28">'
+        f'<path d="{bars}" class="fill-bar/60"/><path d="M{x:.1f} 0V28" class="stroke-primary" '
+        'stroke-width="2" vector-effect="non-scaling-stroke"/></svg>'
+    )
+
+
+def _stage(*parts: str) -> str:
+    inner = f'<div class="{WRAP} pt-6 pb-8 sm:pt-10 sm:pb-12">{"".join(parts)}</div>'
+    return f'<section class="stage">{inner}</section>'
+
+
+def _body(*parts: str) -> str:
+    return f'<div class="{WRAP} py-6 sm:py-10">{"".join(parts)}</div>'
+
+
+def _row(href: str, name: str, note: str, price: str, per: str, spark: str = "") -> str:
+    return (
+        f'<li class="border-b"><a class="{ROW}" href="{escape(href)}">'
         f'<span class="min-w-0 flex-1"><span class="font-medium break-words">{escape(name)}</span>'
         f'<span class="block text-sm text-muted-foreground tabular">{escape(note)}</span></span>'
-        f'<span class="shrink-0 text-right text-muted-foreground tabular">'
-        f'<span class="font-semibold text-foreground">{price}</span> {per}</span></a></li>'
+        f'{spark}<span class="w-24 shrink-0 text-right leading-tight tabular">'
+        f'<span class="block text-lg font-semibold">{price}</span>'
+        f'<span class="text-sm text-muted-foreground">{per}</span></span></a></li>'
     )
 
 
 def _list(rows: list[str]) -> str:
-    return f'<ul class="mt-4 overflow-hidden rounded-xl border bg-card">{"".join(rows)}</ul>'
+    return f'<ul class="mt-4 grid gap-x-10 border-t lg:grid-cols-2">{"".join(rows)}</ul>'
 
 
 def _product_row(p: dict) -> str:
     v = _main(p)
     note = f"{money(v['low'])}–{money(v['high'])} грн, {_vat(v)}, {_buyers(v['buyers'])}"
-    return _row(_check(p), p["name"], note, money(v["median"]), _per(v))
+    return _row(_check(p), p["name"], note, money(v["median"]), _per(v), _spark(v))
 
 
 def _about(data: dict) -> str:
     return (
         '<h2 class="mt-8 text-lg font-semibold">Звідки ці ціни</h2>'
-        '<p class="mt-1.5 text-muted-foreground">Це договори шкіл, садочків, лікарень '
+        '<p class="mt-1.5 max-w-3xl text-muted-foreground">Це договори шкіл, садочків, лікарень '
         f"та інших замовників у Prozorro з {_day(data['from'])} до {_day(data['to'])}. "
         "Звичайна ціна – медіана: половина замовників платить менше, половина більше. "
         "Це орієнтир, а не офіційна ціна: якість, обсяг і доставка можуть відрізнятися. "
@@ -195,12 +239,14 @@ def _topic_body(slug: str, name: str, products: list[dict], data: dict, others: 
     )
     mixed = slug in MIXED and len(products) > 1
     href = "../#check" if mixed else _check(products[0])
-    return (
-        f'<a class="{LINK} inline-flex min-h-11 items-center font-medium" href="./">Ціни на всі продукти</a>'
-        f'<h1 class="{H1}">{escape(name)}: скільки платять у публічних закупівлях</h1>'
-        f'<p class="mt-4 tabular sm:text-lg">{_lead(slug, name, products)}</p>'
-        f'<p class="mt-5"><a class="{button}" href="{escape(href)}">Порівняти свою ціну</a></p>'
-        '<h2 class="mt-8 text-lg font-semibold">Ціни за різновидами</h2>'
+    return _stage(
+        '<a class="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 '
+        'hover:underline" href="./">← Ціни на всі продукти</a>'
+        f'<h1 class="mt-2 {H1}">{escape(name)}: скільки платять у публічних закупівлях</h1>',
+        f'<p class="mt-4 max-w-3xl tabular sm:text-lg">{_lead(slug, name, products)}</p>',
+        f'<p class="mt-6"><a class="{button}" href="{escape(href)}">Порівняти свою ціну</a></p>',
+    ) + _body(
+        '<h2 class="text-xl font-semibold sm:text-2xl">Ціни за різновидами</h2>'
         '<p class="mt-1.5 text-sm text-muted-foreground">Назви – як у договорах. '
         "Виберіть найближчу до вашої: що більше замовників, то надійніше порівняння.</p>"
         f"{_list([_product_row(p) for p in products])}{_about(data)}"
@@ -220,19 +266,19 @@ def _index_body(topics: list[tuple[str, str]], groups: dict[str, list[dict]], da
             price, note = f"{money(min(medians))}–{money(max(medians))}", "залежно від товару"
         if len(group) > 1:
             note += f", різновидів: {len(group)}"
-        rows.append(_row(f"{slug}.html", name, note, price, _per(v)))
+        spark = "" if slug in MIXED and len(group) > 1 else _spark(v)
+        rows.append(_row(f"{slug}.html", name, note, price, _per(v), spark))
     rest = groups.get("", [])
     other = (
         f'<h2 class="mt-8 text-lg font-semibold">{OTHER}</h2>{_list([_product_row(p) for p in rest])}'
         if rest
         else ""
     )
-    return (
+    return _stage(
         f'<h1 class="{H1}">Ціни на продукти для шкіл, садочків і лікарень</h1>'
-        '<p class="mt-2 text-muted-foreground sm:text-lg">Скільки замовники зазвичай платять за продукти '
-        "за відкритими даними Prozorro.</p>"
-        f"{_list(rows)}{other}{_about(data)}"
-    )
+        '<p class="mt-3 max-w-2xl text-muted-foreground sm:text-lg">Скільки замовники зазвичай платять '
+        "за продукти за відкритими даними Prozorro.</p>"
+    ) + _body(_list(rows), other, _about(data))
 
 
 def _frame(body: str, home: str) -> str:
@@ -250,7 +296,8 @@ def _frame(body: str, home: str) -> str:
         for view, title in tabs
     )
     links = "".join(
-        f'<a class="{LINK} inline-flex min-h-11 items-center" href="{home}{href}">{title}</a>'
+        '<li><a class="inline-flex min-h-11 items-center text-foreground underline-offset-4 hover:underline" '
+        f'href="{home}{href}">{title}</a></li>'
         for href, title in [
             (f"{DIR}/", "Ціни на всі продукти"),
             ("#analysis", "Аналіз цін"),
@@ -259,18 +306,20 @@ def _frame(body: str, home: str) -> str:
         ]
     )
     return (
-        '<div class="mx-auto flex min-h-dvh max-w-5xl flex-col px-4 sm:px-6">'
-        '<header class="flex flex-wrap items-center justify-between gap-x-6 border-b pt-3 print:hidden">'
-        f'<a class="flex min-h-11 items-center gap-2.5 pb-3 max-sm:mb-3 max-sm:pb-0" '
+        '<div class="flex min-h-dvh flex-col">'
+        f'<header class="stage border-b print:hidden"><div class="{WRAP} flex flex-wrap items-center '
+        'justify-between gap-x-6 pt-3 sm:items-stretch sm:pt-0">'
+        '<a class="flex min-h-11 items-center gap-2.5 max-sm:mb-3 sm:py-4" '
         f'href="{home}" aria-label="Tendoor, на початок">'
-        f'<img class="size-8" src="{home}favicon.svg" alt="" width="32" height="32">'
+        f"{LOGO}"
         '<span class="font-serif text-xl font-semibold tracking-tight">Tendoor</span></a>'
         '<nav aria-label="Розділи" '
         'class="flex w-full justify-between gap-3 overflow-x-auto sm:w-auto sm:gap-7">'
-        f'{nav}</nav></header><main class="{MAIN}">{body}</main>'
-        '<footer class="border-t py-8 text-sm text-muted-foreground print:hidden">'
-        "<p>Незалежний некомерційний проєкт. Не пов’язаний із Prozorro чи державними органами.</p>"
-        f'<p class="flex flex-wrap gap-x-6">{links}</p></footer></div>'
+        f'{nav}</nav></div></header><main class="flex-1">{body}</main>'
+        f'<footer class="stage print:hidden"><div class="{WRAP} flex flex-wrap justify-between gap-x-12 '
+        'gap-y-6 py-10 text-sm text-muted-foreground">'
+        '<p class="max-w-xs">Незалежний некомерційний проєкт. Не пов’язаний із Prozorro чи державними '
+        f'органами.</p><ul class="grid gap-x-8 sm:grid-cols-2">{links}</ul></div></footer></div>'
     )
 
 
@@ -350,10 +399,12 @@ def write_pages(data: dict, site: Path) -> int:
         template,
         "Сторінку не знайдено – Tendoor",
         "Такої сторінки немає.",
-        f'<h1 class="{H1}">Такої сторінки немає</h1>'
-        '<p class="mt-4">Можливо, цього продукту зараз замало в договорах. '
-        f'Подивіться <a class="{LINK}" href="{home}{DIR}/">ціни на всі продукти</a> або '
-        f'<a class="{LINK}" href="{home}">порівняйте свою ціну</a>.</p>',
+        _stage(f'<h1 class="{H1}">Такої сторінки немає</h1>')
+        + _body(
+            "<p>Можливо, цього продукту зараз замало в договорах. "
+            f'Подивіться <a class="{LINK}" href="{home}{DIR}/">ціни на всі продукти</a> або '
+            f'<a class="{LINK}" href="{home}">порівняйте свою ціну</a>.</p>'
+        ),
         home=home,
     )
     (site / "404.html").write_text(lost, encoding="utf-8")

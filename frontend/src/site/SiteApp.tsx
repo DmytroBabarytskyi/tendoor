@@ -15,6 +15,8 @@ import FullVersion, { ACCURACY } from './FullVersion'
 import { useFile } from './load'
 import { ErrorBoundary, LoadFailed } from './LoadFailed'
 import { announceScreen, enterScreen } from './screen'
+import { RulerKey } from './PriceRuler'
+import { Back, Body, Lead, Stage, TITLE, WRAP } from './Stage'
 import TypicalPrices, { CheckIntro } from './TypicalPrices'
 
 // графіки важать більше за решту сайту: завантажуємо їх лише для цього екрана
@@ -58,49 +60,45 @@ export default function SiteApp() {
   }, [visit, id, ready])
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-4 sm:px-6">
+    <div className="flex min-h-dvh flex-col">
       <Header view={view} />
-      <main className="flex-1 py-6 sm:py-10">
+      <main className="flex-1">
         {data && view !== 'about' && view !== 'full' && <Stale to={data.to} />}
         {view === 'about' && <About />}
         {view === 'full' && <FullVersion />}
-        {!ready && failed && <LoadFailed />}
-        {!ready && !failed && (
-          <div className="mx-auto max-w-2xl">
-            {view === 'check' && !product && <CheckIntro />}
-            <p className="py-6 text-muted-foreground" role="status">
-              Завантаження…
-            </p>
-          </div>
+        {!ready && view === 'check' && !product && <CheckIntro />}
+        {!ready && !id && !buyer && LOADING[view] && (
+          <Stage>
+            <h1 className={TITLE}>{LOADING[view]}</h1>
+          </Stage>
         )}
+        {!ready && <Body>{failed ? <LoadFailed /> : <Loading />}</Body>}
         {data && view === 'check' && (
-          <div className="mx-auto max-w-2xl">
-            <TypicalPrices products={data.typical} period={data} selected={product} variant={variant} />
-            {!product && (
-              <a href="#buyers" className="mt-8 flex min-h-14 items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 font-medium hover:bg-accent/40">
-                Подивитися ціни своєї школи чи садочка
-                <ArrowRight className="size-5 shrink-0 text-primary" />
-              </a>
-            )}
+          <TypicalPrices products={data.typical} period={data} selected={product} variant={variant}>
+            <a href="#buyers" className="group mt-10 flex min-h-20 items-center justify-between gap-4 rounded-xl border bg-card px-5 py-4 hover:border-primary">
+              <span>
+                <span className="block font-serif text-xl font-semibold">Подивитися ціни своєї школи чи садочка</span>
+                <span className="mt-1 block text-muted-foreground">Знайдіть заклад за назвою чи містом.</span>
+              </span>
+              <ArrowRight className="size-6 shrink-0 text-primary transition-transform group-hover:translate-x-1" />
+            </a>
             <Freshness data={data} />
-          </div>
+          </TypicalPrices>
         )}
-        {data && view === 'buyers' && (
-          <div className="mx-auto max-w-2xl">
-            <BuyerPrices anomalies={data.anomalies} days={data.days} selected={buyer} />
-          </div>
-        )}
+        {data && view === 'buyers' && <BuyerPrices anomalies={data.anomalies} days={data.days} selected={buyer} />}
         {data && view === 'analysis' && (
           <>
-            <h1 className="text-3xl leading-tight font-semibold text-balance sm:text-4xl">Аналіз цін</h1>
-            <p className="mt-2 max-w-2xl text-muted-foreground sm:text-lg">
-              Кожна точка – закупівля. Оберіть продукт, область і період та подивіться, які ціни вибиваються.
-            </p>
-            <ErrorBoundary key={visit} fallback={<LoadFailed />}>
-              <Suspense fallback={<p className="py-6 text-muted-foreground">Завантаження…</p>}>
-                <Analysis data={data} query={query ?? ''} />
-              </Suspense>
-            </ErrorBoundary>
+            <Stage>
+              <h1 className={TITLE}>{LOADING.analysis}</h1>
+              <Lead>Кожна точка – закупівля. Оберіть продукт, область і період та подивіться, які ціни вибиваються.</Lead>
+            </Stage>
+            <Body className="pt-1 sm:pt-3">
+              <ErrorBoundary key={visit} fallback={<LoadFailed />}>
+                <Suspense fallback={<Loading />}>
+                  <Analysis data={data} query={query ?? ''} />
+                </Suspense>
+              </ErrorBoundary>
+            </Body>
           </>
         )}
         {/* key: кожен перехід читає фільтри з адреси заново */}
@@ -111,6 +109,19 @@ export default function SiteApp() {
     </div>
   )
 }
+
+/** Заголовки екранів, видні ще до завантаження даних. */
+const LOADING: Partial<Record<View, string>> = {
+  records: 'Де ціни вищі за звичайні',
+  analysis: 'Аналіз цін',
+  buyers: 'Скільки платить ваш заклад?',
+}
+
+const Loading = () => (
+  <p className="py-6 text-muted-foreground" role="status">
+    Завантаження…
+  </p>
+)
 
 const TABS: { view: View; title: string }[] = [
   { view: 'check', title: 'Моя ціна' },
@@ -130,30 +141,32 @@ function Header({ view }: { view: View }) {
     if (nav.current && tab) nav.current.scrollLeft = tab.offsetLeft - nav.current.offsetLeft - 16
   }, [view])
   return (
-    <header className="print:hidden flex flex-wrap items-center justify-between gap-x-6 border-b pt-3">
-      <a href="#check" className="pb-3" aria-label="Tendoor, на початок">
-        <Logo subtitle={false} />
-      </a>
-      <Button variant="ghost" size="icon" className="mb-3 size-11 sm:order-last" onClick={() => setTheme(dark ? 'light' : 'dark')} aria-label={dark ? 'Світла тема' : 'Темна тема'}>
-        {dark ? <Sun /> : <Moon />}
-      </Button>
-      <nav ref={nav} aria-label="Розділи" className="-mb-px flex w-full justify-between gap-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:ml-auto sm:w-auto sm:gap-7">
-        {TABS.map((t) => (
-          <a
-            key={t.view}
-            href={`#${t.view}`}
-            aria-current={t.view === view ? 'page' : undefined}
-            className={cn(
-              // на телефоні п’ять вкладок не вміщаються; посилання є й унизу сторінки
-              t.view === 'analysis' && view !== 'analysis' && 'max-sm:hidden',
-              'flex min-h-12 items-center border-b-2 text-[0.9375rem] font-medium whitespace-nowrap',
-              t.view === view ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {t.title}
-          </a>
-        ))}
-      </nav>
+    <header className="stage border-b print:hidden">
+      <div className={cn(WRAP, 'flex flex-wrap items-center justify-between gap-x-6 pt-3 sm:items-stretch sm:pt-0')}>
+        <a href="#check" className="flex items-center pb-3 sm:py-4" aria-label="Tendoor, на початок">
+          <Logo subtitle={false} />
+        </a>
+        <Button variant="ghost" size="icon" className="-mr-3 mb-3 size-11 sm:order-last sm:my-auto" onClick={() => setTheme(dark ? 'light' : 'dark')} aria-label={dark ? 'Світла тема' : 'Темна тема'}>
+          {dark ? <Sun /> : <Moon />}
+        </Button>
+        <nav ref={nav} aria-label="Розділи" className="-mb-px flex w-full justify-between gap-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:ml-auto sm:w-auto sm:gap-7">
+          {TABS.map((t) => (
+            <a
+              key={t.view}
+              href={`#${t.view}`}
+              aria-current={t.view === view ? 'page' : undefined}
+              className={cn(
+                // на телефоні п’ять вкладок не вміщаються; посилання є й унизу сторінки
+                t.view === 'analysis' && view !== 'analysis' && 'max-sm:hidden',
+                'flex min-h-12 items-center border-b-2 text-[0.9375rem] font-medium whitespace-nowrap',
+                t.view === view ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {t.title}
+            </a>
+          ))}
+        </nav>
+      </div>
     </header>
   )
 }
@@ -164,7 +177,7 @@ function Stale({ to }: { to: string }) {
   const days = staleDays(to, now)
   if (days <= 3) return null
   return (
-    <p className="mb-6 rounded-lg border border-warning bg-card px-4 py-3 text-sm" role="status">
+    <p className={cn(WRAP, 'border-b border-warning bg-card py-3 text-sm')} role="status">
       Дані не оновлювалися {days} {plural(days, 'день', 'дні', 'днів')}: показано закупівлі до {date(to)}.
     </p>
   )
@@ -180,20 +193,13 @@ function Freshness({ data }: { data: SiteData }) {
 
 function LinkedRecord({ data, id }: { data: SiteData; id: string }) {
   const record = data.anomalies.find((a) => a.id === id)
+  if (record) return <Record a={record} />
   return (
-    <div className="mx-auto max-w-3xl">
-      {record ? (
-        <Record a={record} />
-      ) : (
-        <>
-          <h1 className="text-2xl font-semibold">Цього запису вже немає</h1>
-          <p className="mt-2 text-muted-foreground">Він старший за {data.days} днів, договір змінили або запис прибрано.</p>
-          <a href="#records" className={cn(link, 'mt-2 inline-flex min-h-11 items-center font-medium')}>
-            Усі вищі ціни
-          </a>
-        </>
-      )}
-    </div>
+    <Stage className="sm:pt-6">
+      <Back href="#records">Усі вищі ціни</Back>
+      <h1 className={cn(TITLE, 'mt-2')}>Цього запису вже немає</h1>
+      <Lead>Він старший за {data.days} днів, договір змінили або запис прибрано.</Lead>
+    </Stage>
   )
 }
 
@@ -239,118 +245,126 @@ function Records({ data, initial }: { data: SiteData; initial: Filters }) {
 
   return (
     <>
-      <h1 className="text-3xl leading-tight font-semibold text-balance sm:text-4xl">Де ціни вищі за звичайні</h1>
-      <p className="mt-2 max-w-2xl text-muted-foreground">
-        Договори за {data.days} днів, де продукт коштує щонайменше в 1,5 раза дорожче, ніж в інших. Вища ціна не є доказом порушення: перш ніж
-        робити висновки, перегляньте документи в Prozorro.
-      </p>
-
-      <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-[minmax(0,1fr)_14rem_12rem]">
-        <label className="relative col-span-2 md:col-span-1">
-          <span className="sr-only">Пошук</span>
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input type="search" value={filters.query} onChange={(e) => update({ query: e.target.value })} placeholder="Продукт, заклад або місто" className="h-11 border-foreground/50 bg-card pl-9" />
-        </label>
-        <select aria-label="Область" value={filters.region} onChange={(e) => update({ region: e.target.value })} className={selectClass}>
-          <option value="">Уся Україна</option>
-          {filters.region && !regions.some(([r]) => r === filters.region) && <option>{filters.region}</option>}
-          {regions.map(([r, n]) => (
-            <option key={r} value={r}>
-              {r}
-              {n > 0 && ` (${n})`}
-            </option>
-          ))}
-        </select>
-        <select aria-label="Сортування" value={filters.sort} onChange={(e) => update({ sort: e.target.value as Sort })} className={selectClass}>
-          <option value="diff">Різниця, грн</option>
-          <option value="ratio">Різниця, разів</option>
-          <option value="date">Спершу нові</option>
-        </select>
-      </div>
-      <details className="mt-1">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary">Ще фільтри{extra > 0 && ` (${extra})`}</summary>
-        <div className="grid grid-cols-1 gap-3 pb-2 sm:grid-cols-[18rem_12rem]">
-          <select aria-label="Продукти" value={filters.category} onChange={(e) => update({ category: e.target.value })} className={selectClass}>
-            <option value="">Усі продукти</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {CATEGORIES[c] ?? `ДК ${c}`}
+      <Stage>
+        <h1 className={TITLE}>{LOADING.records}</h1>
+        <Lead>
+          Договори за {data.days} днів, де продукт коштує щонайменше в 1,5 раза дорожче, ніж в інших. Вища ціна не є доказом порушення: перш ніж
+          робити висновки, перегляньте документи в Prozorro.
+        </Lead>
+      </Stage>
+      <Body>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-[minmax(0,1fr)_14rem_12rem]">
+          <label className="relative col-span-2 md:col-span-1">
+            <span className="sr-only">Пошук</span>
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input type="search" value={filters.query} onChange={(e) => update({ query: e.target.value })} placeholder="Продукт, заклад або місто" className="h-11 border-foreground/50 bg-card pl-9" />
+          </label>
+          <select aria-label="Область" value={filters.region} onChange={(e) => update({ region: e.target.value })} className={selectClass}>
+            <option value="">Уся Україна</option>
+            {filters.region && !regions.some(([r]) => r === filters.region) && <option>{filters.region}</option>}
+            {regions.map(([r, n]) => (
+              <option key={r} value={r}>
+                {r}
+                {n > 0 && ` (${n})`}
               </option>
             ))}
           </select>
-          <select aria-label="Період" value={filters.days} onChange={(e) => update({ days: Number(e.target.value) })} className={selectClass}>
-            <option value={0}>Усі {data.days} днів</option>
-            <option value={30}>Останні 30 днів</option>
-            <option value={7}>Останні 7 днів</option>
+          <select aria-label="Сортування" value={filters.sort} onChange={(e) => update({ sort: e.target.value as Sort })} className={selectClass}>
+            <option value="diff">Різниця, грн</option>
+            <option value="ratio">Різниця, разів</option>
+            <option value="date">Спершу нові</option>
           </select>
         </div>
-      </details>
+        <details className="mt-1">
+          <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary">Ще фільтри{extra > 0 && ` (${extra})`}</summary>
+          <div className="grid grid-cols-1 gap-3 pb-2 sm:grid-cols-[18rem_12rem]">
+            <select aria-label="Продукти" value={filters.category} onChange={(e) => update({ category: e.target.value })} className={selectClass}>
+              <option value="">Усі продукти</option>
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {CATEGORIES[c] ?? `ДК ${c}`}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Період" value={filters.days} onChange={(e) => update({ days: Number(e.target.value) })} className={selectClass}>
+              <option value={0}>Усі {data.days} днів</option>
+              <option value={30}>Останні 30 днів</option>
+              <option value={7}>Останні 7 днів</option>
+            </select>
+          </div>
+        </details>
 
-      <div className="flex flex-wrap items-center justify-between gap-x-6">
-        <p className="text-sm text-muted-foreground tabular" role="status">
-          {explained.length ? 'Без очевидного пояснення' : 'Договорів'}: {int(found.length)}.
-          {explained.length > 0 && (
-            <>
-              {' '}
-              <button type="button" className={cn(link, 'min-h-11 cursor-pointer')} onClick={showExplained}>
-                З імовірним поясненням: {int(explained.length)}
-              </button>
-            </>
-          )}
-        </p>
-        <div className="flex flex-wrap gap-x-6 text-sm">
-          {filtered && all.length > 0 && (
-            <CopyButton text={() => `${location.origin}${location.pathname}${recordsHash(filters)}`} icon={<Link2 className="size-4" />}>
-              Посилання на добірку
-            </CopyButton>
-          )}
-          <a href="./tendoor.xlsx" download={`tendoor-${data.to}.xlsx`} className={actionClass}>
-            <Download className="size-4" /> {filtered ? 'Excel: уся Україна' : 'Завантажити все в Excel'}
-          </a>
-        </div>
-      </div>
-
-      {visible.length > 0 && (
-        <ul className="overflow-hidden rounded-xl border bg-card">
-          {visible.map((a) => (
-            <AnomalyRow key={a.id} a={a} open={openId === a.id} onToggle={() => toggle(a.id)} />
-          ))}
-        </ul>
-      )}
-      {!all.length && (
-        <div className="space-y-3 rounded-xl border bg-card p-6">
-          <p className="font-medium">{filters.region && !filters.query ? `${filters.region}: таких записів немає.` : 'У списку вищих цін такого немає.'}</p>
-          <p className="text-muted-foreground">
-            Це не означає, що всі ціни звичайні: тут лише договори, які вдалося надійно порівняти. Решту цін закладу шукайте на екрані{' '}
-            <a className={link} href="#buyers">
-              «Мій заклад»
+        <div className="flex flex-wrap items-center justify-between gap-x-6">
+          <p className="text-sm text-muted-foreground tabular" role="status">
+            {explained.length ? 'Без очевидного пояснення' : 'Договорів'}: {int(found.length)}.
+            {explained.length > 0 && (
+              <>
+                {' '}
+                <button type="button" className={cn(link, 'min-h-11 cursor-pointer')} onClick={showExplained}>
+                  З імовірним поясненням: {int(explained.length)}
+                </button>
+              </>
+            )}
+          </p>
+          <div className="flex flex-wrap gap-x-6 text-sm">
+            {filtered && all.length > 0 && (
+              <CopyButton text={() => `${location.origin}${location.pathname}${recordsHash(filters)}`} icon={<Link2 className="size-4" />}>
+                Посилання на добірку
+              </CopyButton>
+            )}
+            <a href="./tendoor.xlsx" download={`tendoor-${data.to}.xlsx`} className={actionClass}>
+              <Download className="size-4" /> {filtered ? 'Excel: уся Україна' : 'Завантажити все в Excel'}
             </a>
-            .
-          </p>
-          <Button variant="outline" className="h-11" onClick={() => update({ ...NO_FILTERS, sort: filters.sort })}>
-            Показати всі договори
-          </Button>
+          </div>
         </div>
-      )}
-      {visible.length < found.length && (
-        <Button variant="outline" className="mt-4 h-11 w-full" onClick={() => setLimit(visible.length + PAGE)}>
-          Показати ще
-        </Button>
-      )}
-      {explained.length > 0 && (
-        <details ref={more} className="mt-8 scroll-mt-4" open={!found.length || explained.some((a) => a.id === openId) || undefined}>
-          <summary className="min-h-11 cursor-pointer content-center text-lg font-semibold text-primary">Записи з імовірним поясненням ({int(explained.length)})</summary>
-          <p className="max-w-3xl text-sm text-muted-foreground">
-            Наприклад, макарони могли бути з твердих сортів, хоча замовник цього не вказав, або ціну за упаковку записали як ціну за кілограм. Пояснення – у кожному
-            записі.
-          </p>
-          <ul className="mt-4 overflow-hidden rounded-xl border bg-card">
-            {explained.map((a) => (
+
+        {visible.length > 0 && (
+          <div className="mt-2 mb-3">
+            <RulerKey what="цей договір" />
+          </div>
+        )}
+        {visible.length > 0 && (
+          <ul className="overflow-hidden rounded-xl border bg-card">
+            {visible.map((a) => (
               <AnomalyRow key={a.id} a={a} open={openId === a.id} onToggle={() => toggle(a.id)} />
             ))}
           </ul>
-        </details>
-      )}
+        )}
+        {!all.length && (
+          <div className="space-y-3 rounded-xl border bg-card p-6">
+            <p className="font-medium">{filters.region && !filters.query ? `${filters.region}: таких записів немає.` : 'У списку вищих цін такого немає.'}</p>
+            <p className="text-muted-foreground">
+              Це не означає, що всі ціни звичайні: тут лише договори, які вдалося надійно порівняти. Решту цін закладу шукайте на екрані{' '}
+              <a className={link} href="#buyers">
+                «Мій заклад»
+              </a>
+              .
+            </p>
+            <Button variant="outline" className="h-11" onClick={() => update({ ...NO_FILTERS, sort: filters.sort })}>
+              Показати всі договори
+            </Button>
+          </div>
+        )}
+        {visible.length < found.length && (
+          <Button variant="outline" className="mt-4 h-11 w-full" onClick={() => setLimit(visible.length + PAGE)}>
+            Показати ще
+          </Button>
+        )}
+        {explained.length > 0 && (
+          <details ref={more} className="mt-8 scroll-mt-4" open={!found.length || explained.some((a) => a.id === openId) || undefined}>
+            <summary className="min-h-11 cursor-pointer content-center text-lg font-semibold text-primary">Записи з імовірним поясненням ({int(explained.length)})</summary>
+            <p className="max-w-3xl text-sm text-muted-foreground">
+              Наприклад, макарони могли бути з твердих сортів, хоча замовник цього не вказав, або ціну за упаковку записали як ціну за кілограм. Пояснення – у кожному
+              записі.
+            </p>
+            <ul className="mt-4 overflow-hidden rounded-xl border bg-card">
+              {explained.map((a) => (
+                <AnomalyRow key={a.id} a={a} open={openId === a.id} onToggle={() => toggle(a.id)} />
+              ))}
+            </ul>
+          </details>
+        )}
+      </Body>
     </>
   )
 }
@@ -379,108 +393,113 @@ function About() {
     </a>
   )
   return (
-    <section>
-      <h1 className="text-3xl leading-tight font-semibold sm:text-4xl">Як це працює</h1>
-      <p className="mt-4 max-w-3xl border-l-2 border-primary pl-4">
-        Це автоматичне порівняння відкритих даних. Ціну в кожному записі звірено з договором у Prozorro, але вручну записи не переглядаються.
-        Порівняння не є висновком про порушення, переплату чи чиюсь вину.
-      </p>
-      <div className="mt-6 grid gap-x-10 gap-y-7 md:grid-cols-2">
-        <Topic title="Звідки дані">
-          <p>
-            З відкритих даних <External href="https://prozorro.gov.ua">Prozorro</External>: завершені закупівлі продуктів харчування (ДК 021, розділ
-            15) за останні 60 днів. Ціну вказано за договором. Показані записи звіряємо з чинними договорами під час кожного
-            оновлення. Фактичну оплату не враховано.
-          </p>
-          <p>Не показуємо закупівлі військових, правоохоронців, рятувальників, енергетичних об’єктів і лікарень прифронтових територій.</p>
-        </Topic>
-        <Topic title="Як рахуємо звичайну ціну">
-          <p>
-            Беремо замовників із таким самим описом товару, зводимо ціни до кілограма або літра й знаходимо середину: у половини ціна нижча, у
-            половини вища. Це медіана. Ціни з ПДВ і без нього не змішуємо.
-          </p>
-          <p>У список потрапляють ціни, які в 1,5–5 разів вищі за медіану. Окремо показуємо записи з імовірним поясненням: дорожчий різновид товару, середня ціна
-            кількох товарів в одному рядку чи помилка в одиниці виміру. Тип продукту у фільтрі – за кодом ДК 021, який указав замовник. Якщо надійно порівняти ні з чим, ціну
-            не показуємо.</p>
-        </Topic>
-        <Topic title="Ціни одного закладу">
-          <p>
-            На екрані «Мій заклад» видно всі ціни, які можна порівняти: звичайні, вищі й нижчі. Ціни, що відрізняються від звичайних у 1,5 раза й більше, показуємо там
-            лише після звірки з чинним договором. Заклади розрізняємо за назвою та областю, а в новіших закупівлях – за кодом ЄДРПОУ.
-          </p>
-        </Topic>
-        <Topic title="Чому ціни відрізняються">
-          <p>
-            Алгоритм бачить лише короткий опис. Він не знає про якість, умови доставки, віддаленість громади чи особливі вимоги, а замовник міг
-            помилитися, коли вносив дані.
-          </p>
-        </Topic>
-        <Topic title="Метод і код відкриті">
-          <p>
-            Основу методу описано в <External href={SITE.paperUrl}>науковій роботі</External> (англійською), а код є на{' '}
-            <External href={SITE.repoUrl}>GitHub</External>.
-          </p>
-        </Topic>
-        <Topic title="Наскільки точно це працює">
-          <p>{ACCURACY}</p>
-          <p>
-            <a className={link} href="#full">
-              Повна версія для аудиторів
-            </a>
-          </p>
-        </Topic>
-        <Topic title="Знайшли неточність?" id="fix">
-          <p>
-            Напишіть на {mail}: посилання на запис, що не так і, якщо є, документ. Відповімо протягом 5 робочих днів. Якщо пише сам замовник або є документ, на час
-            перевірки приховаємо запис. Якщо помилка підтвердиться, виправимо або приберемо запис.
-          </p>
-          <p>Замовник може надіслати коротке пояснення, і ми додамо його до запису.</p>
-        </Topic>
-        <Topic title="Приватність">
-          <p>
-            Ми не використовуємо cookie й аналітику. Вибір теми зберігається лише у вашому браузері. Сайт розміщено на GitHub Pages: GitHub записує
-            IP-адреси відвідувачів для безпеки.
-          </p>
-          <p>Листи використовуємо лише для розгляду звернення.</p>
-          <p>Якщо в описі закупівлі є ваші персональні дані, напишіть нам, і ми їх приберемо.</p>
-        </Topic>
-      </div>
-    </section>
+    <>
+      <Stage>
+        <h1 className={TITLE}>Як це працює</h1>
+        <Lead>
+          Це автоматичне порівняння відкритих даних. Ціну в кожному записі звірено з договором у Prozorro, але вручну записи не переглядаються.
+          Порівняння не є висновком про порушення, переплату чи чиюсь вину.
+        </Lead>
+      </Stage>
+      <Body>
+        <div className="grid gap-x-10 gap-y-7 md:grid-cols-2">
+          <Topic title="Звідки дані">
+            <p>
+              З відкритих даних <External href="https://prozorro.gov.ua">Prozorro</External>: завершені закупівлі продуктів харчування (ДК 021, розділ
+              15) за останні 60 днів. Ціну вказано за договором. Показані записи звіряємо з чинними договорами під час кожного
+              оновлення. Фактичну оплату не враховано.
+            </p>
+            <p>Не показуємо закупівлі військових, правоохоронців, рятувальників, енергетичних об’єктів і лікарень прифронтових територій.</p>
+          </Topic>
+          <Topic title="Як рахуємо звичайну ціну">
+            <p>
+              Беремо замовників із таким самим описом товару, зводимо ціни до кілограма або літра й знаходимо середину: у половини ціна нижча, у
+              половини вища. Це медіана. Ціни з ПДВ і без нього не змішуємо.
+            </p>
+            <p>У список потрапляють ціни, які в 1,5–5 разів вищі за медіану. Окремо показуємо записи з імовірним поясненням: дорожчий різновид товару, середня ціна
+              кількох товарів в одному рядку чи помилка в одиниці виміру. Тип продукту у фільтрі – за кодом ДК 021, який указав замовник. Якщо надійно порівняти ні з чим, ціну
+              не показуємо.</p>
+          </Topic>
+          <Topic title="Ціни одного закладу">
+            <p>
+              На екрані «Мій заклад» видно всі ціни, які можна порівняти: звичайні, вищі й нижчі. Ціни, що відрізняються від звичайних у 1,5 раза й більше, показуємо там
+              лише після звірки з чинним договором. Заклади розрізняємо за назвою та областю, а в новіших закупівлях – за кодом ЄДРПОУ.
+            </p>
+          </Topic>
+          <Topic title="Чому ціни відрізняються">
+            <p>
+              Алгоритм бачить лише короткий опис. Він не знає про якість, умови доставки, віддаленість громади чи особливі вимоги, а замовник міг
+              помилитися, коли вносив дані.
+            </p>
+          </Topic>
+          <Topic title="Метод і код відкриті">
+            <p>
+              Основу методу описано в <External href={SITE.paperUrl}>науковій роботі</External> (англійською), а код є на{' '}
+              <External href={SITE.repoUrl}>GitHub</External>.
+            </p>
+          </Topic>
+          <Topic title="Наскільки точно це працює">
+            <p>{ACCURACY}</p>
+            <p>
+              <a className={link} href="#full">
+                Повна версія для аудиторів
+              </a>
+            </p>
+          </Topic>
+          <Topic title="Знайшли неточність?" id="fix">
+            <p>
+              Напишіть на {mail}: посилання на запис, що не так і, якщо є, документ. Відповімо протягом 5 робочих днів. Якщо пише сам замовник або є документ, на час
+              перевірки приховаємо запис. Якщо помилка підтвердиться, виправимо або приберемо запис.
+            </p>
+            <p>Замовник може надіслати коротке пояснення, і ми додамо його до запису.</p>
+          </Topic>
+          <Topic title="Приватність">
+            <p>
+              Ми не використовуємо cookie й аналітику. Вибір теми зберігається лише у вашому браузері. Сайт розміщено на GitHub Pages: GitHub записує
+              IP-адреси відвідувачів для безпеки.
+            </p>
+            <p>Листи використовуємо лише для розгляду звернення.</p>
+            <p>Якщо в описі закупівлі є ваші персональні дані, напишіть нам, і ми їх приберемо.</p>
+          </Topic>
+        </div>
+      </Body>
+    </>
   )
 }
 
 function Footer() {
   return (
-    <footer className="print:hidden space-y-6 border-t py-8 text-sm text-muted-foreground">
-      <div className="flex flex-wrap items-center justify-between gap-6">
+    <footer className="stage print:hidden">
+      <div className={cn(WRAP, 'grid gap-x-12 gap-y-8 py-10 text-sm text-muted-foreground md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.4fr)_auto]')}>
+        <div>
+          <Logo subtitle={false} className="text-foreground" />
+          <p className="mt-4 max-w-xs">Незалежний некомерційний проєкт. Не пов’язаний із Prozorro чи державними органами.</p>
+        </div>
+        <ul className="grid gap-x-8 sm:grid-cols-2">
+          {[
+            ['./tsiny/', 'Ціни на всі продукти'],
+            ['#analysis', 'Аналіз цін'],
+            ['#fix', 'Повідомити про неточність'],
+            ['#full', 'Повна версія'],
+          ].map(([href, title]) => (
+            <li key={href}>
+              <a href={href} className="inline-flex min-h-11 items-center text-foreground underline-offset-4 hover:underline">
+                {title}
+              </a>
+            </li>
+          ))}
+        </ul>
         <div>
           <p className="text-foreground tabular">Сервер коштував {int(SITE.serverCostTotal)} грн (разом)</p>
           <p className="tabular">{int(SITE.serverCostMonthly)} грн у місяць</p>
+          {SITE.donateUrl && (
+            <Button asChild className="mt-4">
+              <a href={SITE.donateUrl} target="_blank" rel="noreferrer">
+                <Heart /> Підтримати
+              </a>
+            </Button>
+          )}
         </div>
-        <div className="max-w-sm">
-          <p>Незалежний некомерційний проєкт. Не пов’язаний із Prozorro чи державними органами.</p>
-          <p className="flex flex-wrap gap-x-6">
-            <a href="./tsiny/" className={cn(link, 'inline-flex min-h-11 items-center')}>
-              Ціни на всі продукти
-            </a>
-            <a href="#analysis" className={cn(link, 'inline-flex min-h-11 items-center')}>
-              Аналіз цін
-            </a>
-            <a href="#fix" className={cn(link, 'inline-flex min-h-11 items-center')}>
-              Повідомити про неточність
-            </a>
-            <a href="#full" className={cn(link, 'inline-flex min-h-11 items-center')}>
-              Повна версія
-            </a>
-          </p>
-        </div>
-        {SITE.donateUrl && (
-          <Button asChild>
-            <a href={SITE.donateUrl} target="_blank" rel="noreferrer">
-              <Heart /> Підтримати
-            </a>
-          </Button>
-        )}
       </div>
     </footer>
   )
